@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -79,13 +78,15 @@ public class CargaBusiness implements ICargaBusiness {
 				orden.setFechaInicioCarga(ahora);
 			}
 			orden.setFechaFinCarga(ahora);
-			orden = ordenDAO.save(orden);
 
+			// Antes del save, para que la fecha del último detalle se guarde en el mismo UPDATE de la orden
 			boolean guardadoEnDetalle = false;
 			if (correspondeGuardarDetalle(orden, ahora)) {
+				orden.setFechaUltimoDetalle(ahora);
 				guardarDetalle(orden, dato, ahora);
 				guardadoEnDetalle = true;
 			}
+			orden = ordenDAO.save(orden);
 
 			return new DatoCargaResponse(orden.getNumeroOrden(), orden.getUltimaMasaAcumulada(),
 					orden.getUltimaDensidad(), orden.getUltimaTemperatura(), orden.getUltimoCaudal(),
@@ -113,13 +114,13 @@ public class CargaBusiness implements ICargaBusiness {
 		}
 	}
 
-	// La primera lectura siempre se guarda; las siguientes, solo si pasó la frecuencia desde el último detalle guardado
+	// La primera lectura siempre se guarda; las siguientes, solo si pasó la frecuencia desde el último detalle guardado.
+	// La fecha se lee de la orden, sin consultar detalle_carga
 	private boolean correspondeGuardarDetalle(Orden orden, LocalDateTime ahora) {
-		Optional<DetalleCarga> ultimo = detalleCargaDAO.findTopByOrdenOrderByFechaDesc(orden);
-		if (ultimo.isEmpty()) {
+		if (orden.getFechaUltimoDetalle() == null) {
 			return true;
 		}
-		return Duration.between(ultimo.get().getFecha(), ahora).getSeconds() >= frecuenciaSegundos;
+		return Duration.between(orden.getFechaUltimoDetalle(), ahora).getSeconds() >= frecuenciaSegundos;
 	}
 
 	private void guardarDetalle(Orden orden, DatoCargaRequest dato, LocalDateTime fecha) {

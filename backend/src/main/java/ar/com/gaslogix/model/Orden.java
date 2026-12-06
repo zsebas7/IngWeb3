@@ -94,6 +94,9 @@ public class Orden {
 
 	private LocalDateTime fechaUltimoDato;
 
+	// Fecha del último registro guardado en detalle_carga: con ella se decide si corresponde guardar otro
+	private LocalDateTime fechaUltimoDetalle;
+
 	private LocalDateTime fechaInicioCarga;
 
 	private LocalDateTime fechaFinCarga;

@@ -109,6 +109,7 @@ CREATE TABLE orden (
     ultima_temperatura    DECIMAL(5, 2)  NULL,
     ultimo_caudal         DECIMAL(10, 2) NULL,
     fecha_ultimo_dato     DATETIME       NULL,
+    fecha_ultimo_detalle  DATETIME       NULL,
     fecha_inicio_carga    DATETIME       NULL,
     fecha_fin_carga       DATETIME       NULL,
     pesaje_final          DECIMAL(10, 2) NULL,
