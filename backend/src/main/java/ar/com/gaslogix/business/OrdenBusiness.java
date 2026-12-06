@@ -22,6 +22,7 @@ import ar.com.gaslogix.model.Camion;
 import ar.com.gaslogix.model.Chofer;
 import ar.com.gaslogix.model.Cisterna;
 import ar.com.gaslogix.model.Cliente;
+import ar.com.gaslogix.model.Conciliacion;
 import ar.com.gaslogix.model.Orden;
 import ar.com.gaslogix.model.OrdenEstadoLog;
 import ar.com.gaslogix.model.Producto;
@@ -30,6 +31,7 @@ import ar.com.gaslogix.model.dto.ConciliacionResponse;
 import ar.com.gaslogix.model.persistence.CamionRepository;
 import ar.com.gaslogix.model.persistence.ChoferRepository;
 import ar.com.gaslogix.model.persistence.ClienteRepository;
+import ar.com.gaslogix.model.persistence.ConciliacionRepository;
 import ar.com.gaslogix.model.persistence.DetalleCargaRepository;
 import ar.com.gaslogix.model.persistence.OrdenEstadoLogRepository;
 import ar.com.gaslogix.model.persistence.OrdenRepository;
@@ -64,6 +66,9 @@ public class OrdenBusiness implements IOrdenBusiness {
 
 	@Autowired
 	private DetalleCargaRepository detalleCargaDAO;
+
+	@Autowired
+	private ConciliacionRepository conciliacionDAO;
 
 	/**
 	 * Todo en una sola transacción: si falla algo (por ejemplo, el log), no queda ni la orden ni las entidades nuevas.
@@ -200,7 +205,7 @@ public class OrdenBusiness implements IOrdenBusiness {
 
 	/**
 	 * Validaciones, en este orden: pesaje faltante o ≤ 0 (400) → orden inexistente (404) → estado ≠ 3 (409)
-	 * → pesaje ≤ tara (400, necesita la orden). Pesaje, estado 4 y log 3 → 4 en una sola transacción.
+	 * → pesaje ≤ tara (400, necesita la orden). Pesaje, estado 4, log 3 → 4 y conciliación en una sola transacción.
 	 */
 	@Override
 	@Transactional(rollbackFor = Exception.class)
@@ -229,14 +234,16 @@ public class OrdenBusiness implements IOrdenBusiness {
 
 			registrarCambioEstado(orden, Constants.ESTADO_CERRADA_PARA_CARGA, Constants.ESTADO_FINALIZADA, ahora,
 					usuario, "Pesaje final registrado");
-			return armarConciliacion(orden);
+
+			Conciliacion conciliacion = conciliacionDAO.save(calcularConciliacion(orden, ahora));
+			return armarRespuesta(conciliacion);
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			throw BusinessException.builder().ex(e).build();
 		}
 	}
 
-	// Solo lectura (sin @Transactional, como la validación de contraseña): se puede consultar las veces que haga falta
+	// Solo lectura (sin @Transactional, como la validación de contraseña): lee la conciliación guardada, sin calcular
 	@Override
 	public ConciliacionResponse obtenerConciliacion(Long numeroOrden)
 			throws NotFoundException, InvalidStateException, BusinessException {
@@ -245,23 +252,39 @@ public class OrdenBusiness implements IOrdenBusiness {
 			throw InvalidStateException.builder().message("La orden número " + numeroOrden + " está en estado "
 					+ orden.getEstado() + "; la conciliación solo está disponible en estado 4").build();
 		}
+		Optional<Conciliacion> r;
 		try {
-			return armarConciliacion(orden);
+			r = conciliacionDAO.findByOrden(orden);
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			throw BusinessException.builder().ex(e).build();
 		}
+		if (r.isEmpty()) {
+			throw NotFoundException.builder().message("La orden número " + numeroOrden
+					+ " no tiene conciliación registrada").build();
+		}
+		return armarRespuesta(r.get());
 	}
 
-	// La conciliación no se guarda: se calcula con los datos de la orden y los promedios de detalle_carga
-	private ConciliacionResponse armarConciliacion(Orden orden) {
-		BigDecimal netoPorBalanza = orden.getPesajeFinal().subtract(orden.getTara());
-		BigDecimal diferencia = netoPorBalanza.subtract(orden.getUltimaMasaAcumulada());
+	// Se calcula una sola vez, en el pesaje final: en estado 4 la orden ya no cambia. Los promedios salen de detalle_carga
+	private Conciliacion calcularConciliacion(Orden orden, LocalDateTime fecha) {
+		Conciliacion c = new Conciliacion();
+		c.setOrden(orden);
+		c.setNetoPorBalanza(orden.getPesajeFinal().subtract(orden.getTara()));
+		c.setDiferenciaBalanzaCaudalimetro(c.getNetoPorBalanza().subtract(orden.getUltimaMasaAcumulada()));
+		c.setPromedioTemperatura(redondear(detalleCargaDAO.promedioTemperatura(orden), 2));
+		c.setPromedioDensidad(redondear(detalleCargaDAO.promedioDensidad(orden), 4));
+		c.setPromedioCaudal(redondear(detalleCargaDAO.promedioCaudal(orden), 2));
+		c.setFecha(fecha);
+		return c;
+	}
+
+	// Tara, pesaje final y producto cargado se leen de la orden; el resto, de la conciliación guardada
+	private ConciliacionResponse armarRespuesta(Conciliacion c) {
+		Orden orden = c.getOrden();
 		return new ConciliacionResponse(orden.getNumeroOrden(), orden.getTara(), orden.getPesajeFinal(),
-				orden.getUltimaMasaAcumulada(), netoPorBalanza, diferencia,
-				redondear(detalleCargaDAO.promedioTemperatura(orden), 2),
-				redondear(detalleCargaDAO.promedioDensidad(orden), 4),
-				redondear(detalleCargaDAO.promedioCaudal(orden), 2));
+				orden.getUltimaMasaAcumulada(), c.getNetoPorBalanza(), c.getDiferenciaBalanzaCaudalimetro(),
+				c.getPromedioTemperatura(), c.getPromedioDensidad(), c.getPromedioCaudal());
 	}
 
 	// AVG devuelve Double: se pasa a BigDecimal con los mismos decimales que la columna. Toda orden cerrada tiene

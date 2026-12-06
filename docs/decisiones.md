@@ -34,7 +34,7 @@ ar.com.gaslogix
 │   └── exception/        BusinessException, NotFoundException, FoundException, ...
 ├── model/                Entidades JPA
 │   ├── deserializer/     OrdenJsonDeserializer (JSON de SAP)
-│   ├── dto/              Conciliacion y otros objetos no persistidos
+│   ├── dto/              Requests y responses de la API (objetos no persistidos)
 │   └── persistence/      Repositorios Spring Data
 └── util/                 StandartResponse, JsonUtiles
 ```
@@ -153,7 +153,7 @@ Cada transición se registra en `orden_estado_log`, en la misma transacción.
 ## 5. Pesaje final y conciliación
 
 - Solo en estado 3. El pesaje final debe ser mayor que la tara (si no → **400**).
-- La conciliación (DTO, no se persiste) se devuelve al registrar el pesaje final y puede consultarse luego, solo en estado 4.
+- La conciliación se calcula y se guarda una sola vez al registrar el pesaje final (entidad `Conciliacion`, ver "Correcciones de la entrega"), se devuelve en ese momento y puede consultarse luego, solo en estado 4.
 
 ## Códigos HTTP
 
@@ -299,7 +299,7 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
   - `POST /api/v1/ordenes/{numeroOrden}/pesaje-final` con body `{"pesajeFinal": 18500}` (`PesajeFinalRequest`) → **200** con la conciliación.
   - `GET /api/v1/ordenes/{numeroOrden}/conciliacion` → **200** con la conciliación. Es GET porque solo consulta.
 - No se creó `PesajeRestController`: el pesaje inicial (ticket 05) ya estaba en `OrdenRestController` y los dos pesajes quedan juntos.
-- **Conciliación** (`ConciliacionResponse`, no se guarda en la BD, se calcula en cada llamada con `armarConciliacion`): `numeroOrden`, `pesajeInicial` (tara), `pesajeFinal`, `productoCargado` (`ultimaMasaAcumulada`), `netoPorBalanza` (final − tara), `diferenciaBalanzaCaudalimetro` (neto − producto cargado, puede ser negativa) y `promedioTemperatura`, `promedioDensidad`, `promedioCaudal`.
+- **Conciliación** (`ConciliacionResponse`; desde la corrección de la entrega se guarda en la tabla `conciliacion`, ver "Correcciones de la entrega"): `numeroOrden`, `pesajeInicial` (tara), `pesajeFinal`, `productoCargado` (`ultimaMasaAcumulada`), `netoPorBalanza` (final − tara), `diferenciaBalanzaCaudalimetro` (neto − producto cargado, puede ser negativa) y `promedioTemperatura`, `promedioDensidad`, `promedioCaudal`.
 - **Promedios** con `AVG` en MySQL: tres `@Query` en `DetalleCargaRepository` (`promedioTemperatura`, `promedioDensidad`, `promedioCaudal`). JPQL devuelve `Double`; se pasa a `BigDecimal` con los decimales de la columna (2; densidad 4), redondeo `HALF_UP`. Se descartó traer todos los detalles y promediar en Java: más código y más datos viajando.
 - Toda orden en estado 3 tiene al menos un detalle (el cierre exige lecturas y la primera siempre se guarda), así que los promedios no quedan vacíos.
 - **Validaciones del pesaje final** en `OrdenBusiness.registrarPesajeFinal`, en este orden: pesaje faltante o ≤ 0 → **400**; orden inexistente → **404**; orden que no está en estado 3 → **409**; pesaje ≤ tara → **400**.
@@ -343,3 +343,14 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 - `fecha_ultimo_dato` es otra cosa: la fecha de la última lectura **recibida**, que cambia en cada lectura. `fecha_ultimo_detalle` cambia solo cuando la lectura se guarda en el detalle.
 - `findTopByOrdenOrderByFechaDesc` se eliminó del repositorio. El índice `(id_orden, fecha)` de `detalle_carga` se mantiene para los promedios de la conciliación.
 - **Base de datos:** como cambia `schema.sql`, hay que recrear la base desde `infra/` con `docker compose down -v` y `docker compose up -d --build` (borra los datos de prueba).
+
+### Conciliación guardada como entidad
+
+- **Corrección del profe:** la conciliación se calculaba en cada consulta (`armarConciliacion`), con tres `AVG` sobre `detalle_carga` cada vez. Es costoso, y el resultado siempre era el mismo.
+- **Solución:** entidad `Conciliacion` (tabla `conciliacion`, `@OneToOne` con la orden, `id_orden` `UNIQUE`). Se calcula **una sola vez**, en `registrarPesajeFinal`, y se guarda en la misma transacción que el pesaje final, el estado 4 y el log 3 → 4: no puede quedar una orden finalizada sin conciliación. `obtenerConciliacion` la lee con `conciliacionDAO.findByOrden`, sin `AVG` ni cálculos.
+- **Por qué guardarla no rompe la regla "los valores calculados no se guardan":** esa regla existe porque un valor guardado hay que mantenerlo actualizado si cambian sus datos. En estado 4 la orden ya no cambia (no se aceptan lecturas y los estados no retroceden), así que la conciliación nunca queda desactualizada.
+- **Qué guarda:** solo lo calculado: `neto_por_balanza`, `diferencia_balanza_caudalimetro`, los tres promedios (con los decimales de `detalle_carga`) y la `fecha`. La tara, el pesaje final y el producto cargado no se copian: se leen de la orden por la relación.
+- Los promedios se siguen calculando con los `AVG` de `DetalleCargaRepository`, pero una vez por orden. Se descartó acumular sumas durante la carga: agrega columnas y lógica en cada lectura, la parte más usada del sistema.
+- `@OneToOne` no se vio en la materia (sí `@ManyToOne`): se eligió porque expresa el modelo ("una orden tiene una conciliación"), con la misma sintaxis que `@ManyToOne` y el `UNIQUE` en la base.
+- La API no cambia: se sigue respondiendo `ConciliacionResponse`, armado con `armarRespuesta` a partir de la entidad y de su orden. Si una orden en estado 4 no tiene conciliación (no debería pasar), la consulta responde **404**.
+- **Base de datos:** tabla nueva en `schema.sql`; hay que recrear la base.
