@@ -264,7 +264,7 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 - Responde **200** con `DatoCargaResponse`: `numeroOrden`, los últimos valores, `fechaUltimoDato` y `guardadoEnDetalle` (si la lectura además se guardó en `detalle_carga`).
 - **Validaciones, en este orden:** falta algún dato, caudal ≤ 0 o masa ≤ 0 → **400**; orden inexistente → **404** (`cargarPorNumeroOrden`); orden que no está en estado 2 → **409** (incluye la orden cerrada del ticket 08); masa menor a la última recibida → **400**. Una masa igual a la última se acepta.
 - Cada lectura válida sobrescribe `ultimaMasaAcumulada`, `ultimaDensidad`, `ultimaTemperatura`, `ultimoCaudal` y `fechaUltimoDato`. La primera fija `fechaInicioCarga`; todas actualizan `fechaFinCarga`.
-- **Detalle de carga:** entidad `DetalleCarga` + `DetalleCargaRepository`. El último detalle guardado se busca con `findTopByOrdenOrderByFechaDesc`; si no hay ninguno se guarda siempre, y si no, solo cuando pasaron `carga.detalle.frecuencia-segundos` (≥). La fecha del último detalle no se guarda en `orden`: sale de la tabla.
+- **Detalle de carga:** entidad `DetalleCarga` + `DetalleCargaRepository`. La primera lectura se guarda siempre; las siguientes, solo cuando pasaron `carga.detalle.frecuencia-segundos` (≥) desde el último detalle guardado. Esa fecha se guarda en `orden.fecha_ultimo_detalle` (ver "Correcciones de la entrega").
 - El timestamp lo pone el servidor **sin milisegundos** (`truncatedTo(SECONDS)`): las columnas `DATETIME` guardan segundos y así la comparación con la frecuencia no depende del redondeo de MySQL.
 - Actualización de la orden + detalle en una transacción (`@Transactional(rollbackFor = Exception.class)`). No escribe en `orden_estado_log` porque no cambia el estado.
 
@@ -331,3 +331,15 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 
 - **Final:** los endpoints nuevos (usuarios, alarmas) se agregan como carpetas nuevas de esta colección, con sus tests.
 - **Despliegue en la VM:** duplicar el entorno, cambiar `urlBase` y las contraseñas si se cambian en el despliegue.
+
+## Correcciones de la entrega
+
+### Frecuencia del detalle de carga sin consultar `detalle_carga`
+
+- **Corrección del profe:** para saber si corresponde guardar una lectura en el detalle, se buscaba el último detalle con `findTopByOrdenOrderByFechaDesc` (un `ORDER BY fecha DESC LIMIT 1` sobre `detalle_carga` en cada lectura). Con muchos datos, consultar y ordenar esa tabla es costoso.
+- **Solución:** la orden guarda la fecha del último detalle guardado en `fecha_ultimo_detalle` (`DATETIME NULL`, en `schema.sql` y `Orden`). `correspondeGuardarDetalle` compara contra ese campo: `null` → se guarda (primera lectura); si no, solo cuando pasó la frecuencia. No hay consultas extra, porque la orden ya se carga y se guarda en cada lectura.
+- Se descartó guardar la fecha en memoria (se pierde al reiniciar el backend) y usar `MAX(fecha)` (sigue consultando `detalle_carga` en cada lectura).
+- En `recibirDatoCarga` el detalle se decide **antes** del `save` de la orden: si corresponde, se anota `fechaUltimoDetalle` y se inserta el detalle, y el `save` guarda los últimos valores y esa fecha en un solo UPDATE. Todo sigue en la misma transacción.
+- `fecha_ultimo_dato` es otra cosa: la fecha de la última lectura **recibida**, que cambia en cada lectura. `fecha_ultimo_detalle` cambia solo cuando la lectura se guarda en el detalle.
+- `findTopByOrdenOrderByFechaDesc` se eliminó del repositorio. El índice `(id_orden, fecha)` de `detalle_carga` se mantiene para los promedios de la conciliación.
+- **Base de datos:** como cambia `schema.sql`, hay que recrear la base desde `infra/` con `docker compose down -v` y `docker compose up -d --build` (borra los datos de prueba).
