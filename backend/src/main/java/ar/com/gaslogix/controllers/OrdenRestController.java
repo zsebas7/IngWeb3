@@ -254,7 +254,7 @@ public class OrdenRestController extends BaseRestController {
 					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
 			@ApiResponse(responseCode = "403", description = "El usuario no tiene rol OPERADOR ni ADMIN.", content = {
 					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
-			@ApiResponse(responseCode = "404", description = "No existe una orden con ese número.", content = {
+			@ApiResponse(responseCode = "404", description = "No existe una orden con ese número, o la orden no tiene conciliación registrada.", content = {
 					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
 			@ApiResponse(responseCode = "409", description = "La orden no está en estado 4.", content = {
 					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),

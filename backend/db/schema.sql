@@ -134,6 +134,20 @@ CREATE TABLE detalle_carga (
     CONSTRAINT detalle_carga_id_orden_foreign FOREIGN KEY (id_orden) REFERENCES orden (id)
 );
 
+-- Se crea una sola vez, al registrar el pesaje final (estado 4). Tara, pesaje final y producto cargado se leen de la orden
+CREATE TABLE conciliacion (
+    id                              BIGINT         NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    id_orden                        BIGINT         NOT NULL,
+    neto_por_balanza                DECIMAL(10, 2) NOT NULL,
+    diferencia_balanza_caudalimetro DECIMAL(10, 2) NOT NULL,
+    promedio_temperatura            DECIMAL(5, 2)  NULL,
+    promedio_densidad               DECIMAL(6, 4)  NULL,
+    promedio_caudal                 DECIMAL(10, 2) NULL,
+    fecha                           DATETIME       NOT NULL,
+    CONSTRAINT conciliacion_id_orden_unique UNIQUE (id_orden),
+    CONSTRAINT conciliacion_id_orden_foreign FOREIGN KEY (id_orden) REFERENCES orden (id)
+);
+
 CREATE TABLE orden_estado_log (
     id              BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
     id_orden        BIGINT       NOT NULL,
