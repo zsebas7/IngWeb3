@@ -9,6 +9,7 @@ import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -308,6 +309,12 @@ public class OrdenBusiness implements IOrdenBusiness {
 				throw BadRequestException.builder().message("No se puede ordenar por '" + orden.getProperty()
 						+ "'. Opciones: estado, numeroOrden, fechaRecepcion, fechaCargaPrevista").build();
 			}
+		}
+		// Desempate: dentro de un mismo valor (por ejemplo, el mismo estado) ordena por número de orden ascendente.
+		// Como el número es único, el orden es siempre el mismo y ninguna orden se repite ni se saltea entre páginas
+		if (pageable.getSort().getOrderFor("numeroOrden") == null) {
+			pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+					pageable.getSort().and(Sort.by(Sort.Direction.ASC, "numeroOrden")));
 		}
 		try {
 			return ordenDAO.listar(estado, pageable);
