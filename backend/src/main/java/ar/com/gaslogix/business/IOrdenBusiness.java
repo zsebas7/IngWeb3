@@ -1,6 +1,10 @@
 package ar.com.gaslogix.business;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import ar.com.gaslogix.auth.Usuario;
 import ar.com.gaslogix.business.exception.BadPasswordException;
@@ -11,6 +15,7 @@ import ar.com.gaslogix.business.exception.InvalidStateException;
 import ar.com.gaslogix.business.exception.NotFoundException;
 import ar.com.gaslogix.model.Orden;
 import ar.com.gaslogix.model.dto.ConciliacionResponse;
+import ar.com.gaslogix.model.dto.OrdenListadoResponse;
 
 public interface IOrdenBusiness {
 
@@ -39,4 +44,9 @@ public interface IOrdenBusiness {
 	// Punto 5: consulta la conciliación de una orden finalizada (estado 4). Solo lectura
 	public ConciliacionResponse obtenerConciliacion(Long numeroOrden)
 			throws NotFoundException, InvalidStateException, BusinessException;
+
+	// Monitor de órdenes: página de órdenes, con filtros opcionales por estado, parte del número de orden y rango
+	// de días de la carga prevista (los dos extremos incluidos). Solo lectura
+	public Page<OrdenListadoResponse> listar(Integer estado, String numeroOrden, LocalDate desde, LocalDate hasta,
+			Pageable pageable) throws BadRequestException, BusinessException;
 }

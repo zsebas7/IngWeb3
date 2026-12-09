@@ -3,10 +3,16 @@ package ar.com.gaslogix.business;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +34,7 @@ import ar.com.gaslogix.model.OrdenEstadoLog;
 import ar.com.gaslogix.model.Producto;
 import ar.com.gaslogix.model.deserializer.OrdenJsonDeserializer;
 import ar.com.gaslogix.model.dto.ConciliacionResponse;
+import ar.com.gaslogix.model.dto.OrdenListadoResponse;
 import ar.com.gaslogix.model.persistence.CamionRepository;
 import ar.com.gaslogix.model.persistence.ChoferRepository;
 import ar.com.gaslogix.model.persistence.ClienteRepository;
@@ -45,6 +52,10 @@ import tools.jackson.databind.ObjectMapper;
 public class OrdenBusiness implements IOrdenBusiness {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
+
+	// Atributos de Orden por los que se puede ordenar el monitor (cualquier otro → 400)
+	private static final Set<String> ORDEN_PERMITIDO = Set.of("estado", "numeroOrden", "fechaRecepcion",
+			"fechaCargaPrevista");
 
 	@Autowired
 	private OrdenRepository ordenDAO;
@@ -285,6 +296,46 @@ public class OrdenBusiness implements IOrdenBusiness {
 		return new ConciliacionResponse(orden.getNumeroOrden(), orden.getTara(), orden.getPesajeFinal(),
 				orden.getUltimaMasaAcumulada(), c.getNetoPorBalanza(), c.getDiferenciaBalanzaCaudalimetro(),
 				c.getPromedioTemperatura(), c.getPromedioDensidad(), c.getPromedioCaudal());
+	}
+
+	// Solo lectura: la consulta arma el DTO directamente, sin cargar las entidades de la orden
+	@Override
+	public Page<OrdenListadoResponse> listar(Integer estado, String numeroOrden, LocalDate desde, LocalDate hasta,
+			Pageable pageable) throws BadRequestException, BusinessException {
+		if (estado != null && (estado < Constants.ESTADO_PENDIENTE_PESAJE_INICIAL || estado > Constants.ESTADO_FINALIZADA)) {
+			throw BadRequestException.builder().message("El estado debe estar entre 1 y 4").build();
+		}
+		// Texto vacío = sin filtro. Solo dígitos: el número se busca como texto con LIKE
+		if (numeroOrden != null && numeroOrden.isBlank()) {
+			numeroOrden = null;
+		}
+		if (numeroOrden != null && !numeroOrden.matches("\\d+")) {
+			throw BadRequestException.builder().message("El número de orden solo puede tener dígitos").build();
+		}
+		if (desde != null && hasta != null && desde.isAfter(hasta)) {
+			throw BadRequestException.builder().message("La fecha desde no puede ser posterior a la fecha hasta").build();
+		}
+		// Días completos: desde las 00:00 del primer día hasta antes de las 00:00 del día siguiente al último
+		LocalDateTime inicio = desde != null ? desde.atStartOfDay() : null;
+		LocalDateTime fin = hasta != null ? hasta.plusDays(1).atStartOfDay() : null;
+		for (Sort.Order orden : pageable.getSort()) {
+			if (!ORDEN_PERMITIDO.contains(orden.getProperty())) {
+				throw BadRequestException.builder().message("No se puede ordenar por '" + orden.getProperty()
+						+ "'. Opciones: estado, numeroOrden, fechaRecepcion, fechaCargaPrevista").build();
+			}
+		}
+		// Desempate: dentro de un mismo valor (por ejemplo, el mismo estado) ordena por número de orden ascendente.
+		// Como el número es único, el orden es siempre el mismo y ninguna orden se repite ni se saltea entre páginas
+		if (pageable.getSort().getOrderFor("numeroOrden") == null) {
+			pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+					pageable.getSort().and(Sort.by(Sort.Direction.ASC, "numeroOrden")));
+		}
+		try {
+			return ordenDAO.listar(estado, numeroOrden, inicio, fin, pageable);
+		} catch (Exception e) {
+			log.error(e.getMessage(), e);
+			throw BusinessException.builder().ex(e).build();
+		}
 	}
 
 	// AVG devuelve Double: se pasa a BigDecimal con los mismos decimales que la columna. Toda orden cerrada tiene

@@ -1,6 +1,13 @@
 package ar.com.gaslogix.controllers;
 
+import java.time.LocalDate;
+
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -11,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import ar.com.gaslogix.business.IOrdenBusiness;
@@ -67,6 +75,27 @@ public class OrdenRestController extends BaseRestController {
 			  "producto": { "codigoExterno": "SAP-PRO-01", "nombre": "Propano", "descripcion": "GLP propano" },
 			  "fechaCargaPrevista": "2026-12-15T08:00:00",
 			  "preset": 10000
+			}""";
+
+	private static final String EJEMPLO_LISTADO = """
+			{
+			  "content": [
+			    {
+			      "numeroOrden": 1001,
+			      "estado": 2,
+			      "patente": "AB123CD",
+			      "preset": 10000,
+			      "ultimaMasaAcumulada": 5500,
+			      "ultimaTemperatura": 19.0,
+			      "ultimaDensidad": 0.544,
+			      "ultimoCaudal": 3200,
+			      "fechaInicioCarga": "2026-12-15T08:10:00",
+			      "fechaUltimoDato": "2026-12-15T08:15:30",
+			      "fechaRecepcion": "2026-12-14T17:00:00",
+			      "fechaCargaPrevista": "2026-12-15T08:00:00"
+			    }
+			  ],
+			  "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }
 			}""";
 
 	@Operation(operationId = "recibir-orden", summary = "Punto 1: recibe una orden de SAP y la deja en estado 1 (pendiente de pesaje inicial).",
@@ -269,6 +298,40 @@ public class OrdenRestController extends BaseRestController {
 			return new ResponseEntity<>(response.build(HttpStatus.NOT_FOUND, e, e.getMessage()), HttpStatus.NOT_FOUND);
 		} catch (InvalidStateException e) {
 			return new ResponseEntity<>(response.build(HttpStatus.CONFLICT, e, e.getMessage()), HttpStatus.CONFLICT);
+		} catch (BusinessException e) {
+			return new ResponseEntity<>(response.build(HttpStatus.INTERNAL_SERVER_ERROR, e, e.getMessage()),
+					HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@Operation(operationId = "listar-ordenes", summary = "Monitor: página de órdenes con los datos de la carga, con filtros opcionales.",
+			description = "Filtros (se combinan): estado, parte del número de orden y rango de días de la carga prevista "
+					+ "(desde y hasta incluidos, formato yyyy-MM-dd). Parámetros de página: page (desde 0), size (por defecto "
+					+ "20, máximo 100) y sort=campo,asc|desc. Se puede ordenar por estado, numeroOrden, fechaRecepcion o "
+					+ "fechaCargaPrevista; por defecto, fechaRecepcion,desc. Siempre desempata por numeroOrden ascendente.")
+	@ApiResponses(value = {
+			@ApiResponse(responseCode = "200", description = "Página de órdenes.", content = {
+					@Content(mediaType = "application/json", examples = @ExampleObject(name = "Página de órdenes", value = EJEMPLO_LISTADO)) }),
+			@ApiResponse(responseCode = "400", description = "Estado fuera de 1 a 4, número de orden con algo que no sean dígitos, fecha desde posterior a hasta, fecha con formato inválido o campo de ordenamiento no permitido.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "401", description = "Falta el token o es inválido.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "403", description = "El usuario no tiene rol OPERADOR ni ADMIN.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "500", description = "Error interno.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }) })
+	@PreAuthorize("hasRole('OPERADOR') or hasRole('ADMIN')")
+	@GetMapping(value = Constants.URL_ORDENES, produces = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<?> listarOrdenes(
+			@Parameter(description = "Filtra por estado (1 a 4). Sin valor, todas.") @RequestParam(required = false) Integer estado,
+			@Parameter(description = "Parte del número de orden (solo dígitos): 4189 trae las que lo contienen.") @RequestParam(required = false) String numeroOrden,
+			@Parameter(description = "Carga prevista desde este día, incluido (yyyy-MM-dd).") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+			@Parameter(description = "Carga prevista hasta este día, incluido (yyyy-MM-dd).") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+			@ParameterObject @PageableDefault(size = 20, sort = "fechaRecepcion", direction = Sort.Direction.DESC) Pageable pageable) {
+		try {
+			return new ResponseEntity<>(ordenBusiness.listar(estado, numeroOrden, desde, hasta, pageable), HttpStatus.OK);
+		} catch (BadRequestException e) {
+			return new ResponseEntity<>(response.build(HttpStatus.BAD_REQUEST, e, e.getMessage()), HttpStatus.BAD_REQUEST);
 		} catch (BusinessException e) {
 			return new ResponseEntity<>(response.build(HttpStatus.INTERNAL_SERVER_ERROR, e, e.getMessage()),
 					HttpStatus.INTERNAL_SERVER_ERROR);
