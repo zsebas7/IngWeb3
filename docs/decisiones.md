@@ -354,3 +354,20 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 - `@OneToOne` no se vio en la materia (sí `@ManyToOne`): se eligió porque expresa el modelo ("una orden tiene una conciliación"), con la misma sintaxis que `@ManyToOne` y el `UNIQUE` en la base.
 - La API no cambia: se sigue respondiendo `ConciliacionResponse`, armado con `armarRespuesta` a partir de la entidad y de su orden. Si una orden en estado 4 no tiene conciliación (no debería pasar), la consulta responde **404**.
 - **Base de datos:** tabla nueva en `schema.sql`; hay que recrear la base.
+
+## Final 03 · Monitor de órdenes (Sebastián Caparroz)
+
+### Decisiones
+
+- **Endpoint** `GET /api/v1/ordenes` (`Constants.URL_ORDENES`), solo `ROLE_OPERADOR` o `ROLE_ADMIN`. Parámetros: `estado` (opcional, 1 a 4) y los de página de Spring: `page` (desde 0), `size` (por defecto 20, máximo 100) y `sort=campo,asc|desc` (se puede repetir). Por defecto ordena por `fechaRecepcion,desc` (`@PageableDefault`).
+- **Respuesta 200:** `{"content": [...], "page": {"size", "number", "totalElements", "totalPages"}}`. Cada elemento es `OrdenListadoResponse` (record en `model/dto`): `numeroOrden`, `estado`, `patente`, `preset`, `ultimaMasaAcumulada`, `ultimaTemperatura`, `ultimaDensidad`, `ultimoCaudal`, `fechaInicioCarga`, `fechaUltimoDato`, `fechaRecepcion`, `fechaCargaPrevista`. `patente` puede ser `null` (camión identificado solo por código externo) y los últimos valores son `null` mientras no llegó ninguna lectura.
+- **Formato de la página:** `spring.data.web.pageable.serialization-mode=via-dto` en `application.properties`. Así el JSON de `Page` es estable (sin los detalles internos de `PageImpl`) y es el formato que recomienda Spring Data. Se descartó un record de página propio: hace lo mismo con una clase más.
+- **Consulta:** `@Query` JPQL en `OrdenRepository.listar` que arma el DTO directamente (`SELECT new ...OrdenListadoResponse(...) FROM Orden o JOIN o.camion c WHERE (:estado IS NULL OR o.estado = :estado)`), con `countQuery` para el total. Es **una sola consulta**, con solo las columnas del listado (verificado en el log de MySQL). Se descartó `findAll(Pageable)` + mapear: carga la orden completa y, como camión, chofer, cliente y producto son `@ManyToOne` (EAGER), hace una consulta por cada entidad relacionada (N+1). También se descartó la proyección por interfaz: la patente está en otra tabla y el DTO no se podría reutilizar en el WebSocket.
+- **Validaciones** en `OrdenBusiness.listar`: `estado` fuera de 1 a 4 → **400**; `sort` por un campo que no sea `estado`, `numeroOrden`, `fechaRecepcion` o `fechaCargaPrevista` → **400** (lista `ORDEN_PERMITIDO`). Sin esta lista se podría ordenar por cualquier atributo de `Orden` o provocar un 500 con un nombre inexistente. Un `size` mayor a 100 se ajusta a 100 (`max-page-size`).
+- Swagger con ejemplo de la respuesta y los códigos 200, 400, 401, 403 y 500. Request en Postman: carpeta `2 · Consultas`, con el filtro y el orden como parámetros.
+
+### Impacto en otros tickets
+
+- **Final 03 (front):** el monitor consume este endpoint; el orden y la página los resuelve el back. ETA y tiempo transcurrido se calculan en el front con estos campos.
+- **Final 06 (WebSocket):** `OrdenListadoResponse` es el mensaje de `/topic/ordenes`. Para armarlo desde la `Orden` después de una lectura o un cambio de estado, agregar un método `desde(Orden)` en el record.
+- **Final 07 (alarmas):** sumar `alarmaPendiente` al record y a la consulta (en el mismo orden del constructor).

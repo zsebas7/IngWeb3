@@ -369,6 +369,55 @@
 					"response": []
 				}
 			]
+		},
+		{
+			"name": "2 · Consultas",
+			"description": "Consultas del monitor de órdenes (examen final). Solo OPERADOR y ADMIN.",
+			"item": [
+				{
+					"name": "1 Listado de órdenes",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/ordenes?page=0&size=20&sort=fechaRecepcion,desc",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"ordenes"
+							],
+							"query": [
+								{
+									"key": "estado",
+									"value": "2",
+									"description": "Filtra por estado (1 a 4). Activarlo para probar el filtro",
+									"disabled": true
+								},
+								{
+									"key": "page",
+									"value": "0",
+									"description": "Número de página, desde 0"
+								},
+								{
+									"key": "size",
+									"value": "20",
+									"description": "Tamaño de página (máximo 100)"
+								},
+								{
+									"key": "sort",
+									"value": "fechaRecepcion,desc",
+									"description": "estado, numeroOrden, fechaRecepcion o fechaCargaPrevista, con ,asc o ,desc. Otro campo → 400"
+								}
+							]
+						},
+						"description": "Página de órdenes para el monitor: {content, page}. Probar: activar estado; cambiar sort (con un campo no permitido, como tara, responde 400); con el token del caudalímetro responde 403."
+					},
+					"response": []
+				}
+			]
 		}
 	]
 }
