@@ -1,10 +1,13 @@
 package ar.com.gaslogix.controllers;
 
+import java.time.LocalDate;
+
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -301,13 +304,15 @@ public class OrdenRestController extends BaseRestController {
 		}
 	}
 
-	@Operation(operationId = "listar-ordenes", summary = "Monitor: página de órdenes con los datos de la carga, filtrable por estado.",
-			description = "Parámetros de página: page (desde 0), size (por defecto 20, máximo 100) y sort=campo,asc|desc. "
-					+ "Se puede ordenar por estado, numeroOrden, fechaRecepcion o fechaCargaPrevista; por defecto, fechaRecepcion,desc.")
+	@Operation(operationId = "listar-ordenes", summary = "Monitor: página de órdenes con los datos de la carga, con filtros opcionales.",
+			description = "Filtros (se combinan): estado, parte del número de orden y rango de días de la carga prevista "
+					+ "(desde y hasta incluidos, formato yyyy-MM-dd). Parámetros de página: page (desde 0), size (por defecto "
+					+ "20, máximo 100) y sort=campo,asc|desc. Se puede ordenar por estado, numeroOrden, fechaRecepcion o "
+					+ "fechaCargaPrevista; por defecto, fechaRecepcion,desc. Siempre desempata por numeroOrden ascendente.")
 	@ApiResponses(value = {
 			@ApiResponse(responseCode = "200", description = "Página de órdenes.", content = {
 					@Content(mediaType = "application/json", examples = @ExampleObject(name = "Página de órdenes", value = EJEMPLO_LISTADO)) }),
-			@ApiResponse(responseCode = "400", description = "Estado fuera de 1 a 4 o campo de ordenamiento no permitido.", content = {
+			@ApiResponse(responseCode = "400", description = "Estado fuera de 1 a 4, número de orden con algo que no sean dígitos, fecha desde posterior a hasta, fecha con formato inválido o campo de ordenamiento no permitido.", content = {
 					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
 			@ApiResponse(responseCode = "401", description = "Falta el token o es inválido.", content = {
 					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
@@ -319,9 +324,12 @@ public class OrdenRestController extends BaseRestController {
 	@GetMapping(value = Constants.URL_ORDENES, produces = MediaType.APPLICATION_JSON_VALUE)
 	public ResponseEntity<?> listarOrdenes(
 			@Parameter(description = "Filtra por estado (1 a 4). Sin valor, todas.") @RequestParam(required = false) Integer estado,
+			@Parameter(description = "Parte del número de orden (solo dígitos): 4189 trae las que lo contienen.") @RequestParam(required = false) String numeroOrden,
+			@Parameter(description = "Carga prevista desde este día, incluido (yyyy-MM-dd).") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+			@Parameter(description = "Carga prevista hasta este día, incluido (yyyy-MM-dd).") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
 			@ParameterObject @PageableDefault(size = 20, sort = "fechaRecepcion", direction = Sort.Direction.DESC) Pageable pageable) {
 		try {
-			return new ResponseEntity<>(ordenBusiness.listar(estado, pageable), HttpStatus.OK);
+			return new ResponseEntity<>(ordenBusiness.listar(estado, numeroOrden, desde, hasta, pageable), HttpStatus.OK);
 		} catch (BadRequestException e) {
 			return new ResponseEntity<>(response.build(HttpStatus.BAD_REQUEST, e, e.getMessage()), HttpStatus.BAD_REQUEST);
 		} catch (BusinessException e) {

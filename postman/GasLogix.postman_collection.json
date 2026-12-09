@@ -397,6 +397,24 @@
 									"disabled": true
 								},
 								{
+									"key": "numeroOrden",
+									"value": "1001",
+									"description": "Parte del número de orden (solo dígitos). Activarlo para probar",
+									"disabled": true
+								},
+								{
+									"key": "desde",
+									"value": "2026-12-15",
+									"description": "Carga prevista desde este día, incluido (yyyy-MM-dd)",
+									"disabled": true
+								},
+								{
+									"key": "hasta",
+									"value": "2026-12-20",
+									"description": "Carga prevista hasta este día, incluido (yyyy-MM-dd). desde > hasta → 400",
+									"disabled": true
+								},
+								{
 									"key": "page",
 									"value": "0",
 									"description": "Número de página, desde 0"
@@ -413,7 +431,7 @@
 								}
 							]
 						},
-						"description": "Página de órdenes para el monitor: {content, page}. Probar: activar estado; cambiar sort (con un campo no permitido, como tara, responde 400); con el token del caudalímetro responde 403."
+						"description": "Página de órdenes para el monitor: {content, page}. Filtros que se combinan: estado, parte del número de orden y rango de días de la carga prevista. Probar: activar los filtros; cambiar sort (con un campo no permitido, como tara, responde 400); con el token del caudalímetro responde 403."
 					},
 					"response": []
 				}

@@ -3,6 +3,7 @@ package ar.com.gaslogix.business;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.Set;
@@ -299,11 +300,24 @@ public class OrdenBusiness implements IOrdenBusiness {
 
 	// Solo lectura: la consulta arma el DTO directamente, sin cargar las entidades de la orden
 	@Override
-	public Page<OrdenListadoResponse> listar(Integer estado, Pageable pageable)
-			throws BadRequestException, BusinessException {
+	public Page<OrdenListadoResponse> listar(Integer estado, String numeroOrden, LocalDate desde, LocalDate hasta,
+			Pageable pageable) throws BadRequestException, BusinessException {
 		if (estado != null && (estado < Constants.ESTADO_PENDIENTE_PESAJE_INICIAL || estado > Constants.ESTADO_FINALIZADA)) {
 			throw BadRequestException.builder().message("El estado debe estar entre 1 y 4").build();
 		}
+		// Texto vacío = sin filtro. Solo dígitos: el número se busca como texto con LIKE
+		if (numeroOrden != null && numeroOrden.isBlank()) {
+			numeroOrden = null;
+		}
+		if (numeroOrden != null && !numeroOrden.matches("\\d+")) {
+			throw BadRequestException.builder().message("El número de orden solo puede tener dígitos").build();
+		}
+		if (desde != null && hasta != null && desde.isAfter(hasta)) {
+			throw BadRequestException.builder().message("La fecha desde no puede ser posterior a la fecha hasta").build();
+		}
+		// Días completos: desde las 00:00 del primer día hasta antes de las 00:00 del día siguiente al último
+		LocalDateTime inicio = desde != null ? desde.atStartOfDay() : null;
+		LocalDateTime fin = hasta != null ? hasta.plusDays(1).atStartOfDay() : null;
 		for (Sort.Order orden : pageable.getSort()) {
 			if (!ORDEN_PERMITIDO.contains(orden.getProperty())) {
 				throw BadRequestException.builder().message("No se puede ordenar por '" + orden.getProperty()
@@ -317,7 +331,7 @@ public class OrdenBusiness implements IOrdenBusiness {
 					pageable.getSort().and(Sort.by(Sort.Direction.ASC, "numeroOrden")));
 		}
 		try {
-			return ordenDAO.listar(estado, pageable);
+			return ordenDAO.listar(estado, numeroOrden, inicio, fin, pageable);
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			throw BusinessException.builder().ex(e).build();
