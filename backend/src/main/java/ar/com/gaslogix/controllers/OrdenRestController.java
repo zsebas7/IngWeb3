@@ -98,6 +98,44 @@ public class OrdenRestController extends BaseRestController {
 			  "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }
 			}""";
 
+	private static final String EJEMPLO_DETALLE = """
+			{
+			  "numeroOrden": 1001,
+			  "codigoExterno": "SAP-ORD-1001",
+			  "estado": 2,
+			  "camion": {
+			    "patente": "AB123CD", "descripcion": "Scania", "codigoExterno": "SAP-CAM-01",
+			    "cisternas": [ { "nombre": "Cisterna 1", "capacidadLitros": 10000 }, { "nombre": "Cisterna 2", "capacidadLitros": 5000 } ]
+			  },
+			  "chofer": { "nombre": "Juan", "apellido": "Pérez", "documento": "30111222", "codigoExterno": "SAP-CHO-01" },
+			  "cliente": { "razonSocial": "Refinor SRL", "contacto": "compras@refinor.com", "codigoExterno": "SAP-CLI-01" },
+			  "producto": { "nombre": "Propano", "descripcion": "GLP propano", "codigoExterno": "SAP-PRO-01" },
+			  "preset": 10000,
+			  "tara": 8500,
+			  "pesajeFinal": null,
+			  "fechaCargaPrevista": "2026-12-15T08:00:00",
+			  "fechaRecepcion": "2026-12-14T17:00:00",
+			  "fechaPesajeInicial": "2026-12-15T08:05:00",
+			  "fechaInicioCarga": "2026-12-15T08:10:00",
+			  "fechaFinCarga": "2026-12-15T08:15:30",
+			  "fechaPesajeFinal": null,
+			  "ultimaMasaAcumulada": 5500,
+			  "ultimaDensidad": 0.544,
+			  "ultimaTemperatura": 19.0,
+			  "ultimoCaudal": 3200,
+			  "fechaUltimoDato": "2026-12-15T08:15:30",
+			  "historial": [
+			    { "estadoAnterior": null, "estadoNuevo": 1, "fecha": "2026-12-14T17:00:00", "usuario": "operador", "observaciones": "Orden recibida desde SAP" },
+			    { "estadoAnterior": 1, "estadoNuevo": 2, "fecha": "2026-12-15T08:05:00", "usuario": "operador", "observaciones": "Pesaje inicial registrado" }
+			  ]
+			}""";
+
+	private static final String EJEMPLO_LECTURAS = """
+			[
+			  { "fecha": "2026-12-15T08:10:00", "masaAcumulada": 1000, "densidad": 0.54, "temperatura": 18.0, "caudal": 3000 },
+			  { "fecha": "2026-12-15T08:10:10", "masaAcumulada": 1009, "densidad": 0.541, "temperatura": 18.1, "caudal": 3050 }
+			]""";
+
 	@Operation(operationId = "recibir-orden", summary = "Punto 1: recibe una orden de SAP y la deja en estado 1 (pendiente de pesaje inicial).",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(mediaType = "application/json",
 					examples = @ExampleObject(name = "Orden de SAP", value = EJEMPLO_ORDEN))))
@@ -298,6 +336,58 @@ public class OrdenRestController extends BaseRestController {
 			return new ResponseEntity<>(response.build(HttpStatus.NOT_FOUND, e, e.getMessage()), HttpStatus.NOT_FOUND);
 		} catch (InvalidStateException e) {
 			return new ResponseEntity<>(response.build(HttpStatus.CONFLICT, e, e.getMessage()), HttpStatus.CONFLICT);
+		} catch (BusinessException e) {
+			return new ResponseEntity<>(response.build(HttpStatus.INTERNAL_SERVER_ERROR, e, e.getMessage()),
+					HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@Operation(operationId = "detalle-orden", summary = "Detalle de una orden: datos, entidades, fechas de cada evento, últimos valores e historial de estados.",
+			description = "No incluye la contraseña de activación. El historial trae cada cambio de estado con su fecha y el usuario que lo hizo.")
+	@ApiResponses(value = {
+			@ApiResponse(responseCode = "200", description = "Detalle de la orden.", content = {
+					@Content(mediaType = "application/json", examples = @ExampleObject(name = "Orden en carga", value = EJEMPLO_DETALLE)) }),
+			@ApiResponse(responseCode = "401", description = "Falta el token o es inválido.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "403", description = "El usuario no tiene rol OPERADOR ni ADMIN.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "404", description = "No existe una orden con ese número.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "500", description = "Error interno.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }) })
+	@PreAuthorize("hasRole('OPERADOR') or hasRole('ADMIN')")
+	@GetMapping(value = Constants.URL_ORDENES + "/{numeroOrden}", produces = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<?> obtenerDetalle(@Parameter(description = "Número de orden de SAP.") @PathVariable Long numeroOrden) {
+		try {
+			return new ResponseEntity<>(ordenBusiness.obtenerDetalle(numeroOrden), HttpStatus.OK);
+		} catch (NotFoundException e) {
+			return new ResponseEntity<>(response.build(HttpStatus.NOT_FOUND, e, e.getMessage()), HttpStatus.NOT_FOUND);
+		} catch (BusinessException e) {
+			return new ResponseEntity<>(response.build(HttpStatus.INTERNAL_SERVER_ERROR, e, e.getMessage()),
+					HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@Operation(operationId = "lecturas-orden", summary = "Lecturas de la carga guardadas en detalle_carga, ordenadas por fecha (para los gráficos).",
+			description = "Se guarda una lectura cada carga.detalle.frecuencia-segundos. Una orden sin lecturas devuelve una lista vacía.")
+	@ApiResponses(value = {
+			@ApiResponse(responseCode = "200", description = "Lecturas de la orden.", content = {
+					@Content(mediaType = "application/json", examples = @ExampleObject(name = "Lecturas", value = EJEMPLO_LECTURAS)) }),
+			@ApiResponse(responseCode = "401", description = "Falta el token o es inválido.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "403", description = "El usuario no tiene rol OPERADOR ni ADMIN.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "404", description = "No existe una orden con ese número.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "500", description = "Error interno.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }) })
+	@PreAuthorize("hasRole('OPERADOR') or hasRole('ADMIN')")
+	@GetMapping(value = Constants.URL_ORDENES + "/{numeroOrden}/detalles", produces = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<?> listarLecturas(@Parameter(description = "Número de orden de SAP.") @PathVariable Long numeroOrden) {
+		try {
+			return new ResponseEntity<>(ordenBusiness.listarLecturas(numeroOrden), HttpStatus.OK);
+		} catch (NotFoundException e) {
+			return new ResponseEntity<>(response.build(HttpStatus.NOT_FOUND, e, e.getMessage()), HttpStatus.NOT_FOUND);
 		} catch (BusinessException e) {
 			return new ResponseEntity<>(response.build(HttpStatus.INTERNAL_SERVER_ERROR, e, e.getMessage()),
 					HttpStatus.INTERNAL_SERVER_ERROR);
