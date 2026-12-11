@@ -92,6 +92,8 @@ Todos, salvo el login, requieren el header `Authorization: Bearer <token>`.
 | POST | `/api/v1/ordenes/{numeroOrden}/cierre` | Cierra la orden para carga | OPERADOR, ADMIN |
 | POST | `/api/v1/ordenes/{numeroOrden}/pesaje-final` | Registra el pesaje final y devuelve la conciliación | OPERADOR, ADMIN |
 | GET | `/api/v1/ordenes/{numeroOrden}/conciliacion` | Consulta la conciliación de una orden finalizada | OPERADOR, ADMIN |
+| GET | `/api/v1/alarmas` | Lista las alarmas de temperatura (filtros `estado` y `numeroOrden`, paginado) | OPERADOR, ADMIN |
+| POST | `/api/v1/alarmas/{id}/aceptar` | Acepta una alarma pendiente, con una observación opcional | OPERADOR, ADMIN |
 
 Los ejemplos de cada request y sus respuestas están en Swagger UI.
 
@@ -102,10 +104,26 @@ Los ejemplos de cada request y sus respuestas están en Swagger UI.
 | 400 | Datos inválidos o lectura descartada |
 | 401 | Sin token, token inválido o vencido, credenciales incorrectas o contraseña de activación incorrecta |
 | 403 | El rol del usuario no tiene permiso |
-| 404 | Orden inexistente |
-| 409 | La orden no está en el estado requerido, o hay un dato duplicado |
+| 404 | Orden o alarma inexistente |
+| 409 | La orden no está en el estado requerido, hay un dato duplicado o la alarma ya fue aceptada |
 
 Todas las respuestas de error usan el mismo formato JSON, con el código y un mensaje.
+
+## Alarma de temperatura y mail
+
+Si una lectura válida supera el umbral, se registra una alarma para la orden y se manda un mail a los destinatarios configurados con el número de orden, la fecha, la temperatura y los valores del momento. Mientras la alarma esté pendiente no se crea otra ni se manda otro mail; un OPERADOR o ADMIN la acepta desde `/api/v1/alarmas/{id}/aceptar`.
+
+El mail se manda en otro hilo y después de guardar la lectura: si el SMTP falla o tarda, la lectura se guarda igual y responde enseguida (el error queda en el log).
+
+Se configura con variables de entorno en `infra/.env` (ver `infra/.env.example`):
+
+| Variable | Uso | Por defecto |
+| --- | --- | --- |
+| `ALARMA_TEMPERATURA_UMBRAL` | Temperatura (°C) por encima de la cual se dispara la alarma | `50` |
+| `ALARMA_MAIL_DESTINATARIOS` | Mails que reciben la alarma, separados por comas. Vacío: no se manda mail | vacío |
+| `MAIL_HOST` / `MAIL_PORT` | Servidor SMTP. Host vacío: no se manda mail | vacío / `587` |
+| `MAIL_USERNAME` | Cuenta que envía (también es el remitente) | vacío |
+| `MAIL_PASSWORD` | Contraseña SMTP (con Gmail, una contraseña de aplicación). **Solo en `.env`, nunca en el repo** | vacío |
 
 ## Tiempo real (WebSocket)
 

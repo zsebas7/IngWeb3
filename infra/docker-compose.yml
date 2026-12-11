@@ -39,6 +39,12 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en infra/.env (copiarlo de .env.example)}
       # Temperatura (°C) por encima de la cual se dispara la alarma
       ALARMA_TEMPERATURA_UMBRAL: ${ALARMA_TEMPERATURA_UMBRAL:-50}
+      # Mail de alarma: sin destinatarios o sin host queda desactivado
+      ALARMA_MAIL_DESTINATARIOS: ${ALARMA_MAIL_DESTINATARIOS:-}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       TZ: America/Argentina/Buenos_Aires
     ports:
       - "${BACKEND_HOST_PORT:-8080}:8080"
