@@ -25,7 +25,8 @@ ar.com.gaslogix
 │   ├── custom/           CustomAuthenticationManager
 │   └── filters/          JWTAuthorizationFilter
 ├── security/             SecurityConfiguration, JsonSecurityErrorHandler (401/403)
-├── config/               OpenApiConfig
+├── config/               OpenApiConfig, AsyncConfig (@EnableAsync y pool del mail)
+├── mail/                 MailAlarmas (mail de alarma de temperatura)
 ├── controllers/          Constants, BaseRestController, AuthRestController,
 │                         OrdenRestController   (1 recepción, 2 pesaje inicial, 3.a contraseña, 4 cierre,
 │                                                5 pesaje final y conciliación)
@@ -469,3 +470,27 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 - **Final 09 (alarmas en el front):** publicar en `/topic/alarmas` con un listener de `AlarmaCreadaEvent` y, al aceptar, con un evento de aceptación (hoy la aceptación publica solo `OrdenActualizadaEvent`). Contador en el header con `GET /alarmas?estado=PENDIENTE` (`page.totalElements`), marca en el monitor con `alarmaPendiente` y sección del detalle con `GET /alarmas?numeroOrden=`.
 - **Final 11 (simulación):** lecturas con temperatura sobre el umbral (50 °C por defecto, o bajarlo con `ALARMA_TEMPERATURA_UMBRAL`) para mostrar el disparo; con una pendiente no se crean más hasta aceptarla.
 - **Base de datos:** cambia `schema.sql` (tabla `alarma` y columna `orden.alarma_pendiente`): hay que recrear la base (`docker compose down -v` en `infra/`, o aceptar recrearla en `build-back-dev.sh` del repo del front).
+
+## Final 08 · Mail de alarma asíncrono (Valentina Beas)
+
+### Decisiones
+
+- **`spring-boot-starter-mail`** en el `pom.xml` (trae `JavaMailSender` y el cliente SMTP).
+- **Listener `mail/MailAlarmas.enviar`** de `AlarmaCreadaEvent` (lo publica el Final 07) con dos anotaciones:
+  - `@TransactionalEventListener(phase = AFTER_COMMIT)`: se ejecuta recién cuando la lectura se confirma. Si hay rollback no se manda el mail de una alarma que no quedó guardada (mismo criterio que `PublicadorOrdenes` del Final 06).
+  - `@Async`: corre en otro hilo, así la lectura del caudalímetro responde sin esperar al SMTP. Probado con un SMTP que no responde: la lectura contestó en 0,05 s y el error apareció en el log 10 s después.
+- **Errores capturados y logueados:** todo el envío está en un `try/catch` que deja un `log.error` con la alarma y la orden. La alarma ya está guardada y se ve en el sistema aunque el mail no salga; no se reintenta (no se pidió y complicaría el "no repetir").
+- **Pool propio para el mail** (`AsyncConfig`, bean `ejecutorMail`, hilos `mail-`): como el WebSocket ya registra sus ejecutores, Spring Boot no crea el de por defecto y `@Async` usaría `SimpleAsyncTaskExecutor`, que abre un hilo nuevo por tarea sin límite. Con el pool hay hasta 2 hilos enviando y una cola de 100; se eligió con `@Async(AsyncConfig.EJECUTOR_MAIL)`.
+- **Tiempos máximos del SMTP** (`mail.smtp.connectiontimeout`, `timeout` y `writetimeout` en 10 s): sin ellos un servidor colgado deja el hilo esperando para siempre y, con el pool lleno, los mails siguientes quedan en cola.
+- **Configuración por variables de entorno** (`application.properties`): `ALARMA_MAIL_DESTINATARIOS` (separados por comas, en `alarma.mail.destinatarios`), `MAIL_HOST`, `MAIL_PORT` (587), `MAIL_USERNAME` y `MAIL_PASSWORD` (`spring.mail.*`), con STARTTLS y autenticación. La contraseña **nunca** va en el repo: solo en `infra/.env`, que está en `.gitignore`. Variables nuevas en `infra/docker-compose.yml`, `infra/.env.example` y el README (sección "Alarma de temperatura y mail", que también suma los endpoints de alarmas a la tabla).
+- **Mail desactivado si falta configuración:** sin destinatarios o sin host no se intenta enviar y queda un `log.warn`. Así el que levanta el proyecto sin cuenta de mail no ve errores en cada alarma.
+- **Remitente = `MAIL_USERNAME`:** Gmail solo deja enviar como la cuenta autenticada.
+- **Contenido:** texto plano (`SimpleMailMessage`). Asunto "GasLogix · Alarma de temperatura en la orden N"; cuerpo con orden, fecha, temperatura y umbral, y los valores del momento (masa acumulada, densidad y caudal), más el aviso de que no se mandan más hasta que la acepten. Los datos salen del `AlarmaResponse` del evento: el mail no consulta la base.
+- **No repetir:** lo resuelve el Final 07 (con una alarma pendiente no se crea otra, entonces no hay evento ni mail). Probado: una segunda lectura caliente sobre la misma orden no mandó otro mail.
+- **Cuenta de envío del grupo:** Gmail con verificación en dos pasos y **contraseña de aplicación** (Google no acepta la contraseña normal por SMTP). `smtp.gmail.com:587`. Probada de punta a punta: la lectura caliente generó la alarma y Gmail aceptó el mail para el destinatario configurado (queda en Enviados de la cuenta).
+
+### Impacto en otros tickets
+
+- **Final 09:** el WebSocket de alarmas es otro listener del mismo `AlarmaCreadaEvent`; no hay que tocar el mail.
+- **Final 10 (VM):** cargar en el `.env` de la VM `ALARMA_MAIL_DESTINATARIOS`, `MAIL_HOST`, `MAIL_USERNAME` y `MAIL_PASSWORD` (la contraseña de aplicación se pide a quien tenga la cuenta, no se comparte por el repo). El `docker-compose.yml` del front todavía no pasa estas variables: si la demo se levanta con ese compose, hay que agregarlas ahí.
+- **Final 11 (simulación):** una lectura sobre el umbral en la carga simulada manda el mail; con la alarma pendiente no se mandan más.
