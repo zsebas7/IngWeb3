@@ -479,6 +479,291 @@
 					"response": []
 				}
 			]
+		},
+		{
+			"name": "3 · Alarmas",
+			"description": "Alarmas de temperatura (examen final). Usa la orden 1001 en estado 2 (correr antes la carpeta 1 · Orden hasta \"4 Datos de carga\"). Correr en orden: la lectura caliente crea la alarma, el listado guarda su id en idAlarma y los siguientes la aceptan. El umbral por defecto es 50 °C (alarma.temperatura.umbral / ALARMA_TEMPERATURA_UMBRAL). Solo OPERADOR y ADMIN.",
+			"item": [
+				{
+					"name": "1 Lectura con temperatura alta",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"La lectura caliente se acepta igual (200)\", () => pm.response.to.have.status(200));",
+									"pm.test(\"Guarda la temperatura como último valor\", () => pm.expect(pm.response.json().ultimaTemperatura).to.eql(55.5));"
+								]
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{tokenCaudalimetro}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"masaAcumulada\": 2000,\n  \"densidad\": 0.54,\n  \"temperatura\": 55.5,\n  \"caudal\": 3000\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{urlBase}}/api/v1/ordenes/1001/datos-carga",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"ordenes",
+								"1001",
+								"datos-carga"
+							]
+						},
+						"description": "Lectura del caudalímetro por encima del umbral (token del caudalímetro): crea una alarma PENDIENTE para la orden. Si la orden ya tiene una pendiente, no crea otra. Subir masaAcumulada si se repite (no puede bajar)."
+					},
+					"response": []
+				},
+				{
+					"name": "2 Listado de alarmas",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Responde 200 con la página\", () => {",
+									"    pm.response.to.have.status(200);",
+									"    pm.expect(pm.response.json()).to.have.property(\"content\").that.is.an(\"array\");",
+									"    pm.expect(pm.response.json()).to.have.property(\"page\");",
+									"});",
+									"const pendiente = pm.response.json().content.find((a) => a.numeroOrden === 1001 && a.estado === \"PENDIENTE\");",
+									"pm.test(\"La orden 1001 tiene una alarma pendiente\", () => pm.expect(pendiente).to.not.be.undefined);",
+									"if (pendiente) {",
+									"    pm.environment.set(\"idAlarma\", pendiente.id);",
+									"    pm.test(\"Guarda los valores de la lectura que la disparó\", () => pm.expect(pendiente.temperatura).to.be.above(50));",
+									"}"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/alarmas?estado=PENDIENTE&page=0&size=20&sort=fecha,desc",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"alarmas"
+							],
+							"query": [
+								{
+									"key": "estado",
+									"value": "PENDIENTE",
+									"description": "PENDIENTE o ACEPTADA. Otro valor → 400. Desactivarlo para ver todas"
+								},
+								{
+									"key": "numeroOrden",
+									"value": "1001",
+									"description": "Parte del número de orden (solo dígitos). Activarlo para probar",
+									"disabled": true
+								},
+								{
+									"key": "page",
+									"value": "0",
+									"description": "Número de página, desde 0"
+								},
+								{
+									"key": "size",
+									"value": "20",
+									"description": "Tamaño de página (máximo 100)"
+								},
+								{
+									"key": "sort",
+									"value": "fecha,desc",
+									"description": "fecha, temperatura, estado o fechaAceptacion, con ,asc o ,desc. Otro campo → 400"
+								}
+							]
+						},
+						"description": "Página de alarmas: {content, page}. Guarda en idAlarma el id de la alarma pendiente de la orden 1001. Probar: estado=ACEPTADA, numeroOrden, sort por un campo no permitido (400); con el token del caudalímetro, 403."
+					},
+					"response": []
+				},
+				{
+					"name": "3 Aceptar alarma",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+									"const a = pm.response.json();",
+									"pm.test(\"Queda ACEPTADA con usuario, fecha y observación\", () => {",
+									"    pm.expect(a.estado).to.eql(\"ACEPTADA\");",
+									"    pm.expect(a.usuarioAcepto).to.eql(pm.environment.get(\"usuarioOperador\"));",
+									"    pm.expect(a.fechaAceptacion).to.be.a(\"string\");",
+									"    pm.expect(a.observacion).to.eql(\"Se revisó la cisterna, temperatura normalizada\");",
+									"});"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"observacion\": \"Se revisó la cisterna, temperatura normalizada\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{urlBase}}/api/v1/alarmas/{{idAlarma}}/aceptar",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"alarmas",
+								"{{idAlarma}}",
+								"aceptar"
+							]
+						},
+						"description": "El operador acepta la alarma guardada en idAlarma. La observación es opcional (sin body también acepta) y tiene hasta 200 caracteres (más → 400). Después, la orden puede disparar una alarma nueva con la próxima lectura caliente."
+					},
+					"response": []
+				},
+				{
+					"name": "4 Aceptar alarma ya aceptada",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Una alarma ya aceptada responde 409\", () => pm.response.to.have.status(409));",
+									"pm.test(\"El mensaje dice quién la aceptó\", () => pm.expect(pm.response.json().message).to.include(\"ya fue aceptada\"));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/alarmas/{{idAlarma}}/aceptar",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"alarmas",
+								"{{idAlarma}}",
+								"aceptar"
+							]
+						},
+						"description": "Repite la aceptación de la misma alarma (sin body): 409."
+					},
+					"response": []
+				},
+				{
+					"name": "5 Aceptar alarma inexistente",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Una alarma que no existe responde 404\", () => pm.response.to.have.status(404));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/alarmas/999999/aceptar",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"alarmas",
+								"999999",
+								"aceptar"
+							]
+						},
+						"description": "Id que no existe: 404."
+					},
+					"response": []
+				},
+				{
+					"name": "6 Listado con el caudalímetro",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"El caudalímetro (INTEGRATION) no puede ver alarmas: 403\", () => pm.response.to.have.status(403));"
+								]
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{tokenCaudalimetro}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/alarmas",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"alarmas"
+							]
+						},
+						"description": "Con el token del caudalímetro: 403 (solo OPERADOR y ADMIN)."
+					},
+					"response": []
+				}
+			]
 		}
 	]
 }

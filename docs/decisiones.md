@@ -30,7 +30,9 @@ ar.com.gaslogix
 │                         OrdenRestController   (1 recepción, 2 pesaje inicial, 3.a contraseña, 4 cierre,
 │                                                5 pesaje final y conciliación)
 │                         CargaRestController   (3.b datos de carga)
+│                         AlarmaRestController  (alarmas de temperatura: listado y aceptación)
 ├── business/             Interfaces IXxxBusiness + implementaciones (lógica y máquina de estados)
+│   ├── event/            Eventos de negocio (AlarmaCreadaEvent)
 │   └── exception/        BusinessException, NotFoundException, FoundException, ...
 ├── model/                Entidades JPA
 │   ├── deserializer/     OrdenJsonDeserializer (JSON de SAP)
@@ -437,3 +439,33 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 - **Final 09 (alarmas):** publicar en `/topic/alarmas` con el mismo patrón (evento + `@TransactionalEventListener(AFTER_COMMIT)` + `SimpMessagingTemplate`) y escucharlo en el front con un `watch` en `TiempoRealService`.
 - **Final 10 (VM):** el nginx de producción tiene que incluir los headers de WebSocket (`Upgrade`/`Connection`) en `/api/`; con HTTPS la URL pasa sola a `wss://`.
 - **Final 11 (simulación):** la carga simulada con el Runner de Postman sirve también para verificar el tiempo real: con el monitor o el detalle abierto, cada lectura tiene que verse en pantalla sin recargar.
+
+## Final 07 · Alarma de temperatura (Valentina Beas)
+
+### Decisiones
+
+- **Tabla `alarma`** (`schema.sql`, entidad `Alarma`): orden (`@ManyToOne`, una orden puede tener varias alarmas en el tiempo), los valores de la lectura que la disparó (`temperatura`, `masa_acumulada`, `densidad`, `caudal`, con los mismos tipos que `detalle_carga`), `fecha`, `estado` (`PENDIENTE` / `ACEPTADA`), `id_usuario_acepto`, `fecha_aceptacion` y `observacion` (hasta 200 caracteres, opcional). Índices por `id_orden` y por `(estado, fecha)`, que es como se lista.
+- **Estado como enum** `EstadoAlarma` guardado como texto (`VARCHAR(10)`). `@JdbcTypeCode(SqlTypes.VARCHAR)` porque, con MySQL, Hibernate espera una columna `ENUM` para `@Enumerated(STRING)` y `ddl-auto=validate` no arrancaría. Se descartó un `TINYINT` con constantes (como el estado de la orden): con dos valores, el texto se lee directo en la base y en el JSON.
+- **Umbral** `alarma.temperatura.umbral=${ALARMA_TEMPERATURA_UMBRAL:50}` en `application.properties`, leído con `@Value` en `AlarmaBusiness`. 50 °C queda lejos de una carga normal de GLP; para la demo se baja con la variable de entorno, que ya pasan los dos `docker-compose` (`infra/` y el del front) y figura en los `.env.example`. Dispara una lectura **por encima** del umbral (igual al umbral no dispara).
+- **Detección** en `CargaBusiness.recibirDatoCarga`, **después** de todas las validaciones: una lectura descartada (400/404/409) no puede crear una alarma, y una lectura caliente se acepta igual (200). La lógica está en `AlarmaBusiness.evaluarLectura`, que no tiene `@Transactional` propio: corre dentro de la transacción de la lectura, así la lectura y la alarma se guardan o se deshacen juntas.
+- **No repetir: columna `orden.alarma_pendiente`** (`TINYINT(1)`, `boolean` en `Orden`). Se pone en `true` al crear la alarma y en `false` al aceptarla, en la misma transacción. Con eso:
+  - la regla "si ya hay una pendiente no se crea otra" se decide con la orden que la lectura ya cargó, **sin consultar `alarma`** en cada lectura;
+  - el monitor (Final 03) y el mensaje del WebSocket (Final 06) muestran `alarmaPendiente` sin otra consulta.
+  - Se descartó consultar la tabla (`existsByOrdenAndEstado` o un `EXISTS` en el listado): suma una consulta por lectura para el WebSocket, que es lo que se corrigió en la entrega con `fecha_ultimo_detalle`. Es la misma idea: guardar en la orden el dato que hace falta en cada lectura.
+  - Se marca **antes** del `ordenDAO.save` de la lectura, para que viaje en el mismo UPDATE.
+- **`@DynamicUpdate` en `Orden`:** Hibernate por defecto escribe todas las columnas en cada UPDATE. Con dos transacciones sobre la misma orden (una lectura y la aceptación de una alarma, que llegan casi a la vez), la segunda pisaría lo que guardó la primera con los valores viejos que había leído. Con `@DynamicUpdate` el UPDATE lleva solo las columnas que cambiaron: la lectura escribe los últimos valores y la aceptación solo `alarma_pendiente`. Esto también achica el hueco anotado en el ticket 07 del parcial (una lectura que llega mientras se cierra la orden ya no pisa el estado 3, porque la lectura no cambia la columna `estado`). Sigue sin haber bloqueo (`@Version`): dos lecturas calientes procesadas a la vez sobre la misma orden podrían crear dos alarmas; con un solo caudalímetro, que manda una lectura por segundo, no pasa.
+- **Evento `AlarmaCreadaEvent`** (`business/event`, record con el `AlarmaResponse` ya armado) publicado con `ApplicationEventPublisher` dentro de la transacción. Lo escuchan el mail (Final 08) y el WebSocket (Final 09) con `@TransactionalEventListener(AFTER_COMMIT)`, igual que `PublicadorOrdenes`: si la lectura hace rollback no se avisa nada. Va en `business/event` y no en `websocket/` porque no es solo del WebSocket.
+- **`GET /api/v1/alarmas`** (`AlarmaRestController`, `Constants.URL_ALARMAS`), solo `ROLE_OPERADOR` o `ROLE_ADMIN`. Filtros opcionales que se combinan: `estado` (`PENDIENTE` o `ACEPTADA`, sin importar mayúsculas) y `numeroOrden` (parte del número, solo dígitos, igual que el monitor). Página de Spring con `page`, `size` (20, máximo 100) y `sort`; por defecto `fecha,desc`. Se puede ordenar por `fecha`, `temperatura`, `estado` o `fechaAceptacion` (otro → **400**) y siempre desempata por `id` descendente, para un paginado estable. Respuesta `{content, page}` con `AlarmaResponse`: `id`, `numeroOrden`, los valores de la lectura, `fecha`, `estado`, `usuarioAcepto` (username), `fechaAceptacion` y `observacion`.
+- **Consulta del listado:** `@Query` JPQL en `AlarmaRepository.listar` que arma el DTO directamente (`SELECT new ...AlarmaResponse(...)`), con `JOIN` a la orden (por el número) y `LEFT JOIN` al usuario (las pendientes no tienen). Una sola consulta, como el monitor.
+- **`POST /api/v1/alarmas/{id}/aceptar`**, mismos roles, body opcional `{"observacion": "..."}` (`AceptarAlarmaRequest`). Guarda `getUserLogged()`, la fecha (a segundos, como el resto) y la observación; pone `orden.alarma_pendiente` en `false` y publica `OrdenActualizadaEvent` para que el monitor saque la marca en vivo. Validaciones, en este orden: observación de más de 200 caracteres → **400**; alarma inexistente → **404**; alarma ya aceptada → **409** (el mensaje dice quién y cuándo la aceptó). Una observación vacía se guarda como `null`.
+- **Una alarma pendiente no bloquea el cierre** (ni el pesaje final): `cerrarOrden` no la mira. La alarma avisa; la decisión de seguir o cortar la carga es del operador. Se puede aceptar en cualquier estado de la orden.
+- Swagger con ejemplos y códigos 200, 400, 401, 403, 404, 409 y 500. `alarmaPendiente` también en el ejemplo del monitor.
+- **Postman:** carpeta `3 · Alarmas` con tests: lectura caliente (200 y la guarda), listado de pendientes (guarda `idAlarma`), aceptar (200, `ACEPTADA` con usuario, fecha y observación), aceptar de nuevo (409), alarma inexistente (404) y listado con el caudalímetro (403). Usa la orden 1001 en estado 2 de la carpeta `1 · Orden`.
+- **Front** (repo `Leorn21/IngWeb3-frontend`, misma rama): `alarmaPendiente` en `OrdenListado` (`core/api/ordenes.models.ts`) para que el modelo coincida con la respuesta; las pantallas lo usan en el Final 09. Variable `ALARMA_TEMPERATURA_UMBRAL` en su `docker-compose.yml` y `.env.example`.
+
+### Impacto en otros tickets
+
+- **Final 08 (mail):** listener de `AlarmaCreadaEvent` con `@TransactionalEventListener(AFTER_COMMIT)` + `@Async`; el evento ya trae orden, fecha, temperatura y los valores del momento.
+- **Final 09 (alarmas en el front):** publicar en `/topic/alarmas` con un listener de `AlarmaCreadaEvent` y, al aceptar, con un evento de aceptación (hoy la aceptación publica solo `OrdenActualizadaEvent`). Contador en el header con `GET /alarmas?estado=PENDIENTE` (`page.totalElements`), marca en el monitor con `alarmaPendiente` y sección del detalle con `GET /alarmas?numeroOrden=`.
+- **Final 11 (simulación):** lecturas con temperatura sobre el umbral (50 °C por defecto, o bajarlo con `ALARMA_TEMPERATURA_UMBRAL`) para mostrar el disparo; con una pendiente no se crean más hasta aceptarla.
+- **Base de datos:** cambia `schema.sql` (tabla `alarma` y columna `orden.alarma_pendiente`): hay que recrear la base (`docker compose down -v` en `infra/`, o aceptar recrearla en `build-back-dev.sh` del repo del front).
