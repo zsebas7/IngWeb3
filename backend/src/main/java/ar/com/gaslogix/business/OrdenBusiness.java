@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -33,7 +35,10 @@ import ar.com.gaslogix.model.Orden;
 import ar.com.gaslogix.model.OrdenEstadoLog;
 import ar.com.gaslogix.model.Producto;
 import ar.com.gaslogix.model.deserializer.OrdenJsonDeserializer;
+import ar.com.gaslogix.model.dto.CambioEstadoResponse;
 import ar.com.gaslogix.model.dto.ConciliacionResponse;
+import ar.com.gaslogix.model.dto.LecturaCargaResponse;
+import ar.com.gaslogix.model.dto.OrdenDetalleResponse;
 import ar.com.gaslogix.model.dto.OrdenListadoResponse;
 import ar.com.gaslogix.model.persistence.CamionRepository;
 import ar.com.gaslogix.model.persistence.ChoferRepository;
@@ -99,7 +104,8 @@ public class OrdenBusiness implements IOrdenBusiness {
 			orden.setCliente(obtenerOCrearCliente(orden.getCliente()));
 			orden.setProducto(obtenerOCrearProducto(orden.getProducto()));
 
-			LocalDateTime ahora = LocalDateTime.now();
+			// Sin milisegundos: DATETIME los redondea y la recepción podía quedar después de la primera lectura
+			LocalDateTime ahora = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 			orden.setEstado(Constants.ESTADO_PENDIENTE_PESAJE_INICIAL);
 			orden.setFechaRecepcion(ahora);
 			orden = ordenDAO.save(orden);
@@ -147,7 +153,7 @@ public class OrdenBusiness implements IOrdenBusiness {
 		}
 
 		try {
-			LocalDateTime ahora = LocalDateTime.now();
+			LocalDateTime ahora = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 			orden.setTara(tara);
 			orden.setFechaPesajeInicial(ahora);
 			orden.setPasswordActivacion(generarPasswordActivacion());
@@ -206,7 +212,7 @@ public class OrdenBusiness implements IOrdenBusiness {
 			orden = ordenDAO.save(orden);
 
 			registrarCambioEstado(orden, Constants.ESTADO_CON_PESAJE_INICIAL, Constants.ESTADO_CERRADA_PARA_CARGA,
-					LocalDateTime.now(), usuario, "Orden cerrada para carga");
+					LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS), usuario, "Orden cerrada para carga");
 			return orden;
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
@@ -237,7 +243,7 @@ public class OrdenBusiness implements IOrdenBusiness {
 		}
 
 		try {
-			LocalDateTime ahora = LocalDateTime.now();
+			LocalDateTime ahora = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 			orden.setPesajeFinal(pesajeFinal);
 			orden.setFechaPesajeFinal(ahora);
 			orden.setEstado(Constants.ESTADO_FINALIZADA);
@@ -332,6 +338,32 @@ public class OrdenBusiness implements IOrdenBusiness {
 		}
 		try {
 			return ordenDAO.listar(estado, numeroOrden, inicio, fin, pageable);
+		} catch (Exception e) {
+			log.error(e.getMessage(), e);
+			throw BusinessException.builder().ex(e).build();
+		}
+	}
+
+	// Solo lectura. La transacción permite leer las cisternas (LAZY) al armar el DTO desde la entidad
+	@Override
+	@Transactional(readOnly = true)
+	public OrdenDetalleResponse obtenerDetalle(Long numeroOrden) throws NotFoundException, BusinessException {
+		Orden orden = cargarPorNumeroOrden(numeroOrden);
+		try {
+			List<CambioEstadoResponse> historial = ordenEstadoLogDAO.historial(orden);
+			return OrdenDetalleResponse.desde(orden, historial);
+		} catch (Exception e) {
+			log.error(e.getMessage(), e);
+			throw BusinessException.builder().ex(e).build();
+		}
+	}
+
+	// Solo lectura: una orden sin lecturas (estado 1, o 2 antes del primer dato) devuelve una lista vacía
+	@Override
+	public List<LecturaCargaResponse> listarLecturas(Long numeroOrden) throws NotFoundException, BusinessException {
+		Orden orden = cargarPorNumeroOrden(numeroOrden);
+		try {
+			return detalleCargaDAO.lecturas(orden);
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			throw BusinessException.builder().ex(e).build();

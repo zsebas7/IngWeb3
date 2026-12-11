@@ -2,6 +2,7 @@ package ar.com.gaslogix.business;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -15,6 +16,8 @@ import ar.com.gaslogix.business.exception.InvalidStateException;
 import ar.com.gaslogix.business.exception.NotFoundException;
 import ar.com.gaslogix.model.Orden;
 import ar.com.gaslogix.model.dto.ConciliacionResponse;
+import ar.com.gaslogix.model.dto.LecturaCargaResponse;
+import ar.com.gaslogix.model.dto.OrdenDetalleResponse;
 import ar.com.gaslogix.model.dto.OrdenListadoResponse;
 
 public interface IOrdenBusiness {
@@ -49,4 +52,10 @@ public interface IOrdenBusiness {
 	// de días de la carga prevista (los dos extremos incluidos). Solo lectura
 	public Page<OrdenListadoResponse> listar(Integer estado, String numeroOrden, LocalDate desde, LocalDate hasta,
 			Pageable pageable) throws BadRequestException, BusinessException;
+
+	// Detalle de una orden: datos, entidades asociadas, fechas, últimos valores e historial de estados. Solo lectura
+	public OrdenDetalleResponse obtenerDetalle(Long numeroOrden) throws NotFoundException, BusinessException;
+
+	// Lecturas guardadas en detalle_carga, ordenadas por fecha (para los gráficos). Solo lectura
+	public List<LecturaCargaResponse> listarLecturas(Long numeroOrden) throws NotFoundException, BusinessException;
 }

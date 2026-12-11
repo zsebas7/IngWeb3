@@ -372,7 +372,7 @@
 		},
 		{
 			"name": "2 · Consultas",
-			"description": "Consultas del monitor de órdenes (examen final). Solo OPERADOR y ADMIN.",
+			"description": "Consultas del monitor y del detalle de órdenes (examen final). Solo OPERADOR y ADMIN.",
 			"item": [
 				{
 					"name": "1 Listado de órdenes",
@@ -432,6 +432,49 @@
 							]
 						},
 						"description": "Página de órdenes para el monitor: {content, page}. Filtros que se combinan: estado, parte del número de orden y rango de días de la carga prevista. Probar: activar los filtros; cambiar sort (con un campo no permitido, como tara, responde 400); con el token del caudalímetro responde 403."
+					},
+					"response": []
+				},
+				{
+					"name": "2 Detalle de la orden",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/ordenes/1001",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"ordenes",
+								"1001"
+							]
+						},
+						"description": "Datos de la orden, entidades, fechas de cada evento, últimos valores e historial de estados con el usuario de cada paso. No trae la contraseña de activación. Con un número que no existe responde 404."
+					},
+					"response": []
+				},
+				{
+					"name": "3 Lecturas de la orden",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/ordenes/1001/detalles",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"ordenes",
+								"1001",
+								"detalles"
+							]
+						},
+						"description": "Lecturas guardadas en detalle_carga, ordenadas por fecha (para los gráficos). Una orden sin lecturas devuelve []. Con un número que no existe responde 404."
 					},
 					"response": []
 				}
