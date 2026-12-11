@@ -61,6 +61,9 @@ public class SecurityConfiguration {
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers(HttpMethod.POST, Constants.URL_LOGIN).permitAll()
 						.requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
+						// Handshake del WebSocket: el navegador no puede mandar Authorization ahí; el token se valida
+						// en el frame CONNECT de STOMP (WebSocketAuthInterceptor)
+						.requestMatchers(Constants.URL_WS + "/**").permitAll()
 						.requestMatchers("/error").permitAll()
 						.anyRequest().authenticated())
 				.exceptionHandling(e -> e

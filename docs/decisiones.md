@@ -408,3 +408,32 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 - **Final 05 (conciliación):** reemplazar la tarjeta reservada "Conciliación" del detalle (solo estado 4, con `GET /ordenes/{n}/conciliacion`).
 - **Final 06 (WebSocket):** el detalle puede escuchar `/topic/ordenes` para actualizar los últimos valores y agregar las lecturas nuevas a los gráficos sin el botón Actualizar.
 - **Final 09 (alarmas):** reemplazar la tarjeta reservada "Alarmas de temperatura" del detalle.
+
+## Final 06 · Tiempo real con WebSocket (Mirko Bubica)
+
+### Decisiones
+
+- **WebSocket con STOMP** y no polling: el backend avisa solo cuando una orden cambia; sin pedidos vacíos cada pocos segundos y sin demora entre la lectura y la pantalla. Dependencia `spring-boot-starter-websocket`.
+- **Configuración** (`websocket/WebSocketConfig`): endpoint `/api/v1/ws` (`Constants.URL_WS`) y broker simple en memoria para `/topic`. Front y API salen por el mismo nginx, así que alcanza el chequeo de origen por defecto.
+- **Seguridad** (`websocket/WebSocketAuthInterceptor`, sobre el canal de entrada):
+  - El navegador no puede mandar `Authorization` al abrir el WebSocket: el handshake `/api/v1/ws/**` es `permitAll` en `SecurityConfiguration` y el token se valida en el frame **CONNECT** con el mismo `JwtService` del filtro JWT. Sin token, con token inválido o vencido, o con usuario deshabilitado → frame `ERROR` y se cierra la conexión.
+  - Solo se conectan **OPERADOR y ADMIN**; INTEGRATION (caudalímetro) se rechaza.
+  - Se rechaza todo **SEND**: los clientes solo escuchan. Sin esto, un usuario logueado podría publicar datos falsos en `/topic/ordenes`.
+- **Publicación** en `/topic/ordenes` (`Constants.TOPIC_ORDENES`) con el mismo `OrdenListadoResponse` del monitor, armado con `OrdenListadoResponse.desde(orden)` dentro de la transacción.
+  - Se publica desde dos lugares: `OrdenBusiness.registrarCambioEstado` (todo cambio de estado, 1 a 4) y `CargaBusiness.recibirDatoCarga` (cada lectura válida). Una lectura descartada no avisa.
+  - **Evento + listener después del commit:** el negocio publica `OrdenActualizadaEvent` y `websocket/PublicadorOrdenes` lo manda con `@TransactionalEventListener(phase = AFTER_COMMIT)`. Si hay rollback no se avisa nada. Un error al publicar se loguea y no afecta al request.
+- **Front** (repo `Leorn21/IngWeb3-frontend`, misma rama): `@stomp/rx-stomp` + `@stomp/stompjs`.
+  - `core/websocket/tiempo-real.service.ts`: se conecta mientras hay sesión (token en `connectHeaders`, tomado antes de cada intento), reintenta cada 5 s y se desconecta en el logout. Expone `conectado`, `ordenes$` y `reconectado$` (después de un corte las pantallas vuelven a pedir sus datos, porque los mensajes del corte se perdieron).
+  - Header: indicador **En vivo / Sin conexión**.
+  - `shared/ordenes/tiempo-real.ts` (funciones puras con tests) decide qué hacer con cada orden que llega.
+  - **Monitor:** si la orden está en la página, se reemplaza su fila. Si no está pero cumple el filtro (estado, número, fechas), o una fila deja de cumplirlo o cambia de estado ordenando por estado, se recarga la página con una espera de 1 s (varios avisos = un pedido). Si no cumple el filtro, se ignora. Las órdenes que siguen fuera de la página después de recargar no vuelven a recargar mientras no cambien de estado.
+  - **Detalle:** una lectura de la orden abierta actualiza los últimos valores y suma un punto a los gráficos. Un cambio de estado vuelve a pedir el detalle (la línea de tiempo necesita el usuario del historial).
+  - **Gráficos:** en vivo se suma cada lectura recibida (una por segundo); al recargar se ven solo las guardadas en `detalle_carga` (una cada `carga.detalle.frecuencia-segundos`).
+  - Durante una recarga no se modifican los datos de la pantalla: cambiar el valor de un `rxResource` cancela el pedido en curso, y lo que llega ya es lo nuevo.
+  - Se mantienen los botones **Actualizar**, como respaldo si se corta la conexión.
+
+### Impacto en otros tickets
+
+- **Final 09 (alarmas):** publicar en `/topic/alarmas` con el mismo patrón (evento + `@TransactionalEventListener(AFTER_COMMIT)` + `SimpMessagingTemplate`) y escucharlo en el front con un `watch` en `TiempoRealService`.
+- **Final 10 (VM):** el nginx de producción tiene que incluir los headers de WebSocket (`Upgrade`/`Connection`) en `/api/`; con HTTPS la URL pasa sola a `wss://`.
+- **Final 11 (simulación):** la carga simulada con el Runner de Postman sirve también para verificar el tiempo real: con el monitor o el detalle abierto, cada lectura tiene que verse en pantalla sin recargar.

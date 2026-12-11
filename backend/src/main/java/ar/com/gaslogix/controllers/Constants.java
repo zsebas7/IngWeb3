@@ -13,6 +13,10 @@ public final class Constants {
 	public static final String URL_LOGIN = URL_BASE + "/login";
 	public static final String URL_ORDENES = URL_BASE + "/ordenes";
 
+	// WebSocket (STOMP): endpoint de conexión y destino donde se publican las órdenes actualizadas
+	public static final String URL_WS = URL_BASE + "/ws";
+	public static final String TOPIC_ORDENES = "/topic/ordenes";
+
 	// Estados de la orden
 	public static final int ESTADO_PENDIENTE_PESAJE_INICIAL = 1;
 	public static final int ESTADO_CON_PESAJE_INICIAL = 2;
