@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -49,6 +50,7 @@ import ar.com.gaslogix.model.persistence.OrdenEstadoLogRepository;
 import ar.com.gaslogix.model.persistence.OrdenRepository;
 import ar.com.gaslogix.model.persistence.ProductoRepository;
 import ar.com.gaslogix.util.JsonUtiles;
+import ar.com.gaslogix.websocket.OrdenActualizadaEvent;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.ObjectMapper;
 
@@ -85,6 +87,9 @@ public class OrdenBusiness implements IOrdenBusiness {
 
 	@Autowired
 	private ConciliacionRepository conciliacionDAO;
+
+	@Autowired
+	private ApplicationEventPublisher eventPublisher;
 
 	/**
 	 * Todo en una sola transacción: si falla algo (por ejemplo, el log), no queda ni la orden ni las entidades nuevas.
@@ -564,5 +569,7 @@ public class OrdenBusiness implements IOrdenBusiness {
 		registro.setUsuario(usuario);
 		registro.setObservaciones(observaciones);
 		ordenEstadoLogDAO.save(registro);
+		// Todo cambio de estado pasa por acá: se avisa al monitor (se publica recién después del commit)
+		eventPublisher.publishEvent(new OrdenActualizadaEvent(OrdenListadoResponse.desde(orden)));
 	}
 }

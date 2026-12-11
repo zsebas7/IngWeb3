@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,8 +20,10 @@ import ar.com.gaslogix.model.DetalleCarga;
 import ar.com.gaslogix.model.Orden;
 import ar.com.gaslogix.model.dto.DatoCargaRequest;
 import ar.com.gaslogix.model.dto.DatoCargaResponse;
+import ar.com.gaslogix.model.dto.OrdenListadoResponse;
 import ar.com.gaslogix.model.persistence.DetalleCargaRepository;
 import ar.com.gaslogix.model.persistence.OrdenRepository;
+import ar.com.gaslogix.websocket.OrdenActualizadaEvent;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
@@ -35,6 +38,9 @@ public class CargaBusiness implements ICargaBusiness {
 
 	@Autowired
 	private DetalleCargaRepository detalleCargaDAO;
+
+	@Autowired
+	private ApplicationEventPublisher eventPublisher;
 
 	// Cada cuántos segundos se guarda una lectura en detalle_carga (application.properties)
 	@Value("${carga.detalle.frecuencia-segundos:10}")
@@ -87,6 +93,8 @@ public class CargaBusiness implements ICargaBusiness {
 				guardadoEnDetalle = true;
 			}
 			orden = ordenDAO.save(orden);
+			// Se avisa al monitor con los últimos valores (se publica recién después del commit)
+			eventPublisher.publishEvent(new OrdenActualizadaEvent(OrdenListadoResponse.desde(orden)));
 
 			return new DatoCargaResponse(orden.getNumeroOrden(), orden.getUltimaMasaAcumulada(),
 					orden.getUltimaDensidad(), orden.getUltimaTemperatura(), orden.getUltimoCaudal(),
