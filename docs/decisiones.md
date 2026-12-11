@@ -494,3 +494,33 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 - **Final 09:** el WebSocket de alarmas es otro listener del mismo `AlarmaCreadaEvent`; no hay que tocar el mail.
 - **Final 10 (VM):** cargar en el `.env` de la VM `ALARMA_MAIL_DESTINATARIOS`, `MAIL_HOST`, `MAIL_USERNAME` y `MAIL_PASSWORD` (la contraseña de aplicación se pide a quien tenga la cuenta, no se comparte por el repo). El `docker-compose.yml` del front todavía no pasa estas variables: si la demo se levanta con ese compose, hay que agregarlas ahí.
 - **Final 11 (simulación):** una lectura sobre el umbral en la carga simulada manda el mail; con la alarma pendiente no se mandan más.
+
+## Final 09 · Gestión de alarmas en el frontend (Valentina Beas)
+
+### Decisiones (backend)
+
+- **Topic `/topic/alarmas`** (`Constants.TOPIC_ALARMAS`): se publica cada alarma creada (estado `PENDIENTE`) y cada alarma aceptada (`ACEPTADA`, con usuario, fecha y observación). El mensaje es el mismo `AlarmaResponse` que devuelve `GET /api/v1/alarmas`, así el front usa un solo modelo y distingue los dos casos por el estado.
+- **Evento nuevo `AlarmaAceptadaEvent`**, publicado en `AlarmaBusiness.aceptar` junto al `OrdenActualizadaEvent` que ya existía (ese sigue actualizando la marca del monitor).
+- **`websocket/PublicadorAlarmas`** escucha `AlarmaCreadaEvent` (del Final 07, el mismo que usa el mail del Final 08) y `AlarmaAceptadaEvent`, con `@TransactionalEventListener(AFTER_COMMIT)` y `try/catch` con log, igual que `PublicadorOrdenes`: no se avisa de algo que hizo rollback y un fallo al publicar no afecta al request.
+- **Mensaje del 409 con fecha legible:** "La alarma N ya fue aceptada por X el dd/MM/yyyy HH:mm:ss". El diálogo del front lo muestra tal cual.
+
+### Decisiones (frontend)
+
+- **Contador de pendientes en el header** (`AlarmasPendientesService`): se pide al back (`GET /alarmas?estado=PENDIENTE&size=1`, se usa `totalElements`) al iniciar sesión, al reconectar el WebSocket y con cada mensaje de `/topic/alarmas`. Se eligió volver a pedir el total en lugar de sumar y restar con cada mensaje porque así no se desfasa si se pierde un mensaje durante un corte; son pocas alarmas y el pedido es liviano.
+- **Aviso (snackbar) al llegar una alarma `PENDIENTE`**: "Alarma de temperatura en la orden N: T °C", 10 s, con la acción "Ver" que abre `/alarmas?estado=PENDIENTE`. Las aceptadas no generan aviso, solo bajan el contador.
+- **Pantalla `/alarmas`**: filtros (estado y parte del número de orden), página, tamaño y orden en los query params, igual que el monitor, así se puede compartir el link y volver atrás sin perder el filtro. Ordena por fecha, temperatura, estado o fecha de aceptación (los campos que acepta el back). Cada mensaje del WebSocket vuelve a pedir la página (juntando los que llegan en medio segundo).
+- **Diálogo de aceptación** (`AceptarAlarma`, compartido por la pantalla de alarmas y el detalle): observación opcional de hasta 200 caracteres con contador. Los errores se muestran dentro del diálogo, sin el aviso global; el caso típico es el 409 cuando otro usuario la aceptó antes.
+- **Aceptadas:** se muestra quién la aceptó, la fecha y la hora, y la observación ("Sin observación" si no tiene).
+- **Detalle de la orden** (`AlarmasOrden`): reemplaza la tarjeta reservada del Final 04. Pide `GET /alarmas?numeroOrden=N` y se queda solo con las de esa orden, porque el filtro del back busca por parte del número (la 100 también trae la 1001). Se actualiza con los mensajes de `/topic/alarmas` de esa orden.
+- **Marca en el monitor:** ícono de advertencia junto al número y fila resaltada en rojo cuando `alarmaPendiente` es verdadero. Se actualiza sola con `/topic/ordenes`, que ya trae ese dato desde el Final 07.
+
+### Pruebas
+
+- Con dos pestañas abiertas: una lectura caliente mostró el aviso y subió el contador en las dos; al aceptar desde una, el contador bajó en las dos y la marca del monitor desapareció.
+- Con el diálogo abierto, otro usuario aceptó la misma alarma: el diálogo mostró el 409 y la tarjeta del detalle se actualizó sola.
+- Reiniciando el backend, el front se reconectó y volvió a contar las pendientes.
+- Tests unitarios de los textos y filtros de alarmas y del contador en el header.
+
+### Impacto en otros tickets
+
+- **Final 11 (simulación):** durante la carga simulada, la alarma aparece en el header, en el monitor y en el detalle sin recargar.

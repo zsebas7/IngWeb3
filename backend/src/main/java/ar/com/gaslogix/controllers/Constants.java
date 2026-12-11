@@ -14,9 +14,11 @@ public final class Constants {
 	public static final String URL_ORDENES = URL_BASE + "/ordenes";
 	public static final String URL_ALARMAS = URL_BASE + "/alarmas";
 
-	// WebSocket (STOMP): endpoint de conexión y destino donde se publican las órdenes actualizadas
+	// WebSocket (STOMP): endpoint de conexión y destinos donde se publican las órdenes actualizadas y las alarmas
+	// creadas o aceptadas
 	public static final String URL_WS = URL_BASE + "/ws";
 	public static final String TOPIC_ORDENES = "/topic/ordenes";
+	public static final String TOPIC_ALARMAS = "/topic/alarmas";
 
 	// Estados de la orden
 	public static final int ESTADO_PENDIENTE_PESAJE_INICIAL = 1;

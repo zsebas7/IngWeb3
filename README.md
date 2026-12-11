@@ -131,6 +131,7 @@ El monitoreo se actualiza en vivo con WebSocket y STOMP, en lugar de consultar l
 
 - **Conexión:** `ws://<host>/api/v1/ws`. El token va en el header `Authorization: Bearer <token>` del frame `CONNECT` (el navegador no puede mandarlo al abrir el WebSocket). Solo se conectan OPERADOR y ADMIN; los clientes no pueden publicar.
 - **`/topic/ordenes`:** cada vez que una orden recibe una lectura válida o cambia de estado, se publica su fila del monitor (mismo JSON que `GET /api/v1/ordenes`). Se publica después de confirmar la transacción: un rollback no genera avisos.
+- **`/topic/alarmas`:** cada alarma de temperatura que se crea (`PENDIENTE`) o se acepta (`ACEPTADA`, con usuario, fecha y observación), con el mismo JSON que `GET /api/v1/alarmas`. También después del commit.
 
 ## Pruebas con Postman
 

@@ -2,6 +2,7 @@ package ar.com.gaslogix.business;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Optional;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ar.com.gaslogix.auth.Usuario;
+import ar.com.gaslogix.business.event.AlarmaAceptadaEvent;
 import ar.com.gaslogix.business.event.AlarmaCreadaEvent;
 import ar.com.gaslogix.business.exception.BadRequestException;
 import ar.com.gaslogix.business.exception.BusinessException;
@@ -42,6 +44,8 @@ public class AlarmaBusiness implements IAlarmaBusiness {
 	private static final Set<String> ORDEN_PERMITIDO = Set.of("fecha", "temperatura", "estado", "fechaAceptacion");
 
 	private static final int LARGO_MAXIMO_OBSERVACION = 200;
+	/** Fecha en los mensajes de error (la misma forma que muestra el front). */
+	private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
 	@Autowired
 	private AlarmaRepository alarmaDAO;
@@ -144,7 +148,8 @@ public class AlarmaBusiness implements IAlarmaBusiness {
 		Alarma alarma = cargarPorId(id);
 		if (alarma.getEstado() == EstadoAlarma.ACEPTADA) {
 			throw InvalidStateException.builder().message("La alarma " + id + " ya fue aceptada por "
-					+ alarma.getUsuarioAcepto().getUsername() + " el " + alarma.getFechaAceptacion()).build();
+					+ alarma.getUsuarioAcepto().getUsername() + " el " + alarma.getFechaAceptacion().format(FORMATO_FECHA))
+					.build();
 		}
 
 		try {
@@ -160,7 +165,10 @@ public class AlarmaBusiness implements IAlarmaBusiness {
 			orden = ordenDAO.save(orden);
 			// El monitor actualiza la marca de alarma de la orden (se publica recién después del commit)
 			eventPublisher.publishEvent(new OrdenActualizadaEvent(OrdenListadoResponse.desde(orden)));
-			return AlarmaResponse.desde(alarma);
+			// Las pantallas de alarmas y el contador del header se enteran de la aceptación
+			AlarmaResponse aceptada = AlarmaResponse.desde(alarma);
+			eventPublisher.publishEvent(new AlarmaAceptadaEvent(aceptada));
+			return aceptada;
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			throw BusinessException.builder().ex(e).build();
