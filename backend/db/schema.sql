@@ -110,6 +110,7 @@ CREATE TABLE orden (
     ultimo_caudal         DECIMAL(10, 2) NULL,
     fecha_ultimo_dato     DATETIME       NULL,
     fecha_ultimo_detalle  DATETIME       NULL,
+    alarma_pendiente      TINYINT(1)     NOT NULL DEFAULT 0, -- 1 mientras la orden tiene una alarma de temperatura sin aceptar
     fecha_inicio_carga    DATETIME       NULL,
     fecha_fin_carga       DATETIME       NULL,
     pesaje_final          DECIMAL(10, 2) NULL,
@@ -159,4 +160,24 @@ CREATE TABLE orden_estado_log (
     INDEX orden_estado_log_id_orden_index (id_orden),
     CONSTRAINT orden_estado_log_id_orden_foreign FOREIGN KEY (id_orden) REFERENCES orden (id),
     CONSTRAINT orden_estado_log_id_usuario_foreign FOREIGN KEY (id_usuario) REFERENCES usuario (id)
+);
+
+-- Alarma de temperatura: se crea con la lectura que superó el umbral y guarda los valores de ese momento.
+-- Una orden tiene a lo sumo una PENDIENTE a la vez (orden.alarma_pendiente); al aceptarla se registra quién y cuándo
+CREATE TABLE alarma (
+    id                  BIGINT         NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    id_orden            BIGINT         NOT NULL,
+    temperatura         DECIMAL(5, 2)  NOT NULL,
+    masa_acumulada      DECIMAL(10, 2) NOT NULL,
+    densidad            DECIMAL(6, 4)  NOT NULL,
+    caudal              DECIMAL(10, 2) NOT NULL,
+    fecha               DATETIME       NOT NULL,
+    estado              VARCHAR(10)    NOT NULL, -- PENDIENTE / ACEPTADA
+    id_usuario_acepto   BIGINT         NULL,     -- NULL mientras está pendiente
+    fecha_aceptacion    DATETIME       NULL,
+    observacion         VARCHAR(200)   NULL,
+    INDEX alarma_id_orden_index (id_orden),
+    INDEX alarma_estado_fecha_index (estado, fecha),
+    CONSTRAINT alarma_id_orden_foreign FOREIGN KEY (id_orden) REFERENCES orden (id),
+    CONSTRAINT alarma_id_usuario_acepto_foreign FOREIGN KEY (id_usuario_acepto) REFERENCES usuario (id)
 );

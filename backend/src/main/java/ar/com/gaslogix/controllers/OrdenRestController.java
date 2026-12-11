@@ -92,7 +92,8 @@ public class OrdenRestController extends BaseRestController {
 			      "fechaInicioCarga": "2026-12-15T08:10:00",
 			      "fechaUltimoDato": "2026-12-15T08:15:30",
 			      "fechaRecepcion": "2026-12-14T17:00:00",
-			      "fechaCargaPrevista": "2026-12-15T08:00:00"
+			      "fechaCargaPrevista": "2026-12-15T08:00:00",
+			      "alarmaPendiente": false
 			    }
 			  ],
 			  "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }

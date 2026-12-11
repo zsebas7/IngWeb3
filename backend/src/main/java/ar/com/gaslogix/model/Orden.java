@@ -3,6 +3,8 @@ package ar.com.gaslogix.model;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -19,8 +21,11 @@ import lombok.Setter;
 /**
  * Orden de carga (tabla orden): concentra los datos de todos los eventos del ciclo de carga.
  * Los endpoints identifican la orden por numeroOrden (el que manda SAP), no por el id interno.
+ * DynamicUpdate: el UPDATE lleva solo las columnas que cambiaron. Así, aceptar una alarma (alarma_pendiente) y una
+ * lectura que llega al mismo tiempo (últimos valores) no se pisan los datos.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "orden")
 @AllArgsConstructor
 @NoArgsConstructor
@@ -96,6 +101,10 @@ public class Orden {
 
 	// Fecha del último registro guardado en detalle_carga: con ella se decide si corresponde guardar otro
 	private LocalDateTime fechaUltimoDetalle;
+
+	// true mientras la orden tiene una alarma de temperatura sin aceptar. Se cambia en la misma transacción que
+	// crea o acepta la alarma; así no hace falta consultar la tabla alarma en cada lectura
+	private boolean alarmaPendiente;
 
 	private LocalDateTime fechaInicioCarga;
 

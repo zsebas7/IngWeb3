@@ -42,6 +42,9 @@ public class CargaBusiness implements ICargaBusiness {
 	@Autowired
 	private ApplicationEventPublisher eventPublisher;
 
+	@Autowired
+	private IAlarmaBusiness alarmaBusiness;
+
 	// Cada cuántos segundos se guarda una lectura en detalle_carga (application.properties)
 	@Value("${carga.detalle.frecuencia-segundos:10}")
 	private long frecuenciaSegundos;
@@ -49,7 +52,7 @@ public class CargaBusiness implements ICargaBusiness {
 	/**
 	 * Orden de las validaciones: datos (400) → orden inexistente (404) → estado (409) → masa menor a la última (400).
 	 * No cambia el estado de la orden, así que no escribe en orden_estado_log.
-	 * Es transaccional porque puede escribir en dos tablas (orden y detalle_carga): o se guardan las dos o ninguna.
+	 * Es transaccional porque puede escribir en varias tablas (orden, detalle_carga y alarma): o se guardan todas o ninguna.
 	 */
 	@Override
 	@Transactional(rollbackFor = Exception.class)
@@ -92,6 +95,9 @@ public class CargaBusiness implements ICargaBusiness {
 				guardarDetalle(orden, dato, ahora);
 				guardadoEnDetalle = true;
 			}
+			// Alarma de temperatura (después de validar: la lectura caliente se acepta igual). Antes del save, para
+			// que la marca de alarma pendiente se guarde en el mismo UPDATE de la orden
+			alarmaBusiness.evaluarLectura(orden, dato, ahora);
 			orden = ordenDAO.save(orden);
 			// Se avisa al monitor con los últimos valores (se publica recién después del commit)
 			eventPublisher.publishEvent(new OrdenActualizadaEvent(OrdenListadoResponse.desde(orden)));

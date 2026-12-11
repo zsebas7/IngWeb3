@@ -33,7 +33,7 @@ public interface OrdenRepository extends JpaRepository<Orden, Long> {
 	// El Pageable agrega el ORDER BY y el LIMIT; countQuery da el total de la página
 	@Query(value = "SELECT new ar.com.gaslogix.model.dto.OrdenListadoResponse(o.numeroOrden, o.estado, c.patente, "
 			+ "o.preset, o.ultimaMasaAcumulada, o.ultimaTemperatura, o.ultimaDensidad, o.ultimoCaudal, "
-			+ "o.fechaInicioCarga, o.fechaUltimoDato, o.fechaRecepcion, o.fechaCargaPrevista) "
+			+ "o.fechaInicioCarga, o.fechaUltimoDato, o.fechaRecepcion, o.fechaCargaPrevista, o.alarmaPendiente) "
 			+ "FROM Orden o JOIN o.camion c " + FILTRO_LISTADO,
 			countQuery = "SELECT COUNT(o) FROM Orden o " + FILTRO_LISTADO)
 	Page<OrdenListadoResponse> listar(@Param("estado") Integer estado, @Param("numeroOrden") String numeroOrden,
