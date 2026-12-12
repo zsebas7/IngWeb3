@@ -139,6 +139,8 @@ En `postman/` están la colección y el entorno local, y hay que importar los do
 
 Los valores de cada request se escriben a mano. Para probar los distintos casos se cambian los datos del body, el número de orden de la URL o el token de la pestaña Auth: `{{token}}` para el operador, `{{tokenCaudalimetro}}` para el caudalímetro y `{{tokenAdmin}}` para el admin.
 
+La carpeta **4 · Demo** corre el circuito completo de una orden nueva sin escribir nada a mano, con una carga simulada de 300 lecturas en el Runner (`postman/simulacion-carga.json`). El paso a paso está en [docs/demo.md](docs/demo.md).
+
 ## Integrantes
 
 - Beas, Valentina

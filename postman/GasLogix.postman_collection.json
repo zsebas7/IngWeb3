@@ -764,6 +764,339 @@
 					"response": []
 				}
 			]
+		},
+		{
+			"name": "4 · Demo",
+			"description": "Circuito completo de una orden para la presentación, con los pasos encadenados (cada request guarda en el entorno lo que usa el siguiente). Antes: los login de 0 · Login. Orden: a · Preparar orden (uno por uno) → Runner de b · Lecturas con postman/simulacion-carga.json y 1000 ms de demora → c · Cierre y conciliación. Guion completo en docs/demo.md.",
+			"item": [
+				{
+					"name": "a · Preparar orden",
+					"description": "Recepción, pesaje inicial y validación de la contraseña de una orden nueva (numeroOrdenDemo).",
+					"item": [
+						{
+							"name": "1 Recepción de la orden",
+							"event": [
+								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Número de orden nuevo en cada ensayo (mes, día, hora, minuto y segundo): no hace falta recrear la base",
+											"const ahora = new Date();",
+											"const dos = (n) => String(n).padStart(2, '0');",
+											"const numero = `${dos(ahora.getMonth() + 1)}${dos(ahora.getDate())}${dos(ahora.getHours())}${dos(ahora.getMinutes())}${dos(ahora.getSeconds())}`;",
+											"pm.environment.set('numeroOrdenDemo', Number(numero));",
+											"// Carga prevista: dentro de una hora (hora local, sin zona, como la espera el back)",
+											"const prevista = new Date(ahora.getTime() + 60 * 60 * 1000);",
+											"pm.environment.set('fechaCargaPrevistaDemo', `${prevista.getFullYear()}-${dos(prevista.getMonth() + 1)}-${dos(prevista.getDate())}T${dos(prevista.getHours())}:${dos(prevista.getMinutes())}:00`);"
+										]
+									}
+								},
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Orden creada (201)\", () => pm.response.to.have.status(201));"
+										]
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/ordenes",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"ordenes"
+									]
+								},
+								"description": "SAP manda la orden: estado 1. El número de orden y la fecha de carga prevista los arma el script previo (numeroOrdenDemo).",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"numeroOrden\": {{numeroOrdenDemo}},\n  \"codigoExterno\": \"SAP-ORD-{{numeroOrdenDemo}}\",\n  \"camion\": {\n    \"codigoExterno\": \"SAP-CAM-01\",\n    \"patente\": \"AB123CD\",\n    \"descripcion\": \"Scania\",\n    \"cisternas\": [\n      { \"nombre\": \"Cisterna 1\", \"capacidadLitros\": 10000 },\n      { \"nombre\": \"Cisterna 2\", \"capacidadLitros\": 5000 }\n    ]\n  },\n  \"chofer\": { \"codigoExterno\": \"SAP-CHO-01\", \"nombre\": \"Juan\", \"apellido\": \"Perez\", \"documento\": \"30111222\" },\n  \"cliente\": { \"codigoExterno\": \"SAP-CLI-01\", \"razonSocial\": \"Refinor SRL\", \"contacto\": \"compras@refinor.com\" },\n  \"producto\": { \"codigoExterno\": \"SAP-PRO-01\", \"nombre\": \"Propano\", \"descripcion\": \"GLP propano\" },\n  \"fechaCargaPrevista\": \"{{fechaCargaPrevistaDemo}}\",\n  \"preset\": 10000\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "2 Pesaje inicial",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Pesaje registrado (200)\", () => pm.response.to.have.status(200));",
+											"if (pm.response.code === 200) {",
+											"    // La contraseña de activación queda para el paso siguiente",
+											"    pm.environment.set(\"passwordDemo\", pm.response.json().passwordActivacion);",
+											"}"
+										]
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrdenDemo}}/pesaje-inicial",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"ordenes",
+										"{{numeroOrdenDemo}}",
+										"pesaje-inicial"
+									]
+								},
+								"description": "La balanza manda la tara: estado 2. Guarda la contraseña de activación en passwordDemo.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"tara\": 8500\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "3 Validar contraseña",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Contraseña correcta (200)\", () => pm.response.to.have.status(200));",
+											"pm.test(\"Devuelve el preset\", () => pm.expect(pm.response.json().preset).to.eql(10000));"
+										]
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrdenDemo}}/validar-password",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"ordenes",
+										"{{numeroOrdenDemo}}",
+										"validar-password"
+									]
+								},
+								"description": "El sistema de carga valida la contraseña y recibe el preset. Después se corre el Runner.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"password\": {{passwordDemo}}\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "b · Lecturas (Runner)",
+					"description": "Correr esta carpeta con el Runner: archivo de datos postman/simulacion-carga.json (300 lecturas) y Delay de 1000 ms. Usa el token del caudalímetro.",
+					"item": [
+						{
+							"name": "Lectura del caudalímetro",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Lectura aceptada (200)\", () => pm.response.to.have.status(200));"
+										]
+									}
+								}
+							],
+							"request": {
+								"auth": {
+									"type": "bearer",
+									"bearer": [
+										{
+											"key": "token",
+											"value": "{{tokenCaudalimetro}}",
+											"type": "string"
+										}
+									]
+								},
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrdenDemo}}/datos-carga",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"ordenes",
+										"{{numeroOrdenDemo}}",
+										"datos-carga"
+									]
+								},
+								"description": "Una lectura por iteración, con los valores de postman/simulacion-carga.json. Solo se corre con el Runner (sin el archivo de datos el body queda incompleto).",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"masaAcumulada\": {{masaAcumulada}},\n  \"densidad\": {{densidad}},\n  \"temperatura\": {{temperatura}},\n  \"caudal\": {{caudal}}\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "c · Cierre y conciliación",
+					"description": "Después del Runner: cierre, pesaje final y consulta de la conciliación.",
+					"item": [
+						{
+							"name": "1 Cierre",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Orden cerrada (200)\", () => pm.response.to.have.status(200));"
+										]
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrdenDemo}}/cierre",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"ordenes",
+										"{{numeroOrdenDemo}}",
+										"cierre"
+									]
+								},
+								"description": "Cierra la orden para carga: estado 3. Ya no se aceptan lecturas."
+							},
+							"response": []
+						},
+						{
+							"name": "2 Pesaje final y conciliación",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Pesaje final registrado (200)\", () => pm.response.to.have.status(200));",
+											"const c = pm.response.json();",
+											"pm.test(\"Neto por balanza = pesaje final - tara\", () => pm.expect(c.netoPorBalanza).to.eql(10060));",
+											"pm.test(\"Producto cargado = última masa del caudalímetro\", () => pm.expect(c.productoCargado).to.eql(10000));",
+											"pm.test(\"Diferencia = neto - producto cargado\", () => pm.expect(c.diferenciaBalanzaCaudalimetro).to.eql(60));"
+										]
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrdenDemo}}/pesaje-final",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"ordenes",
+										"{{numeroOrdenDemo}}",
+										"pesaje-final"
+									]
+								},
+								"description": "La balanza manda el camión cargado: estado 4 y conciliación. Tara 8500 + 10000 kg cargados + 60 kg de diferencia.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"pesajeFinal\": 18560\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "3 Consulta de conciliación",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Conciliación (200)\", () => pm.response.to.have.status(200));"
+										]
+									}
+								}
+							],
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrdenDemo}}/conciliacion",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"ordenes",
+										"{{numeroOrdenDemo}}",
+										"conciliacion"
+									]
+								},
+								"description": "La misma conciliación, consultada después (solo estado 4)."
+							},
+							"response": []
+						}
+					]
+				}
+			]
 		}
 	]
 }
