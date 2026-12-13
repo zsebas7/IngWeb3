@@ -544,3 +544,20 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 
 - **Final 10 (VM):** la demo corre igual contra la VM cambiando `urlBase` en el entorno. El mail solo sale si el backend recibe las variables `MAIL_*` y `ALARMA_MAIL_DESTINATARIOS` (hoy las pasa el compose de `infra/`, no el del front).
 - **Final 12 (cierre):** `docs/demo.md` es la base de la demo de la presentación.
+
+## Final 10 · Despliegue en la VM (Mirko Bubica)
+
+### Decisiones
+
+- **Dominio propio, `https://gaslogix.duckdns.org`**, en la VM del grupo. El nginx de la infra de la materia (`~/infra_iw3`) ya tiene el 443 y un bloque por integrante; se le suma un bloque para este dominio (`infra-prod/gaslogix.duckdns.org.conf` en el repo del front) que manda todo al contenedor del front. El resto de esa infra (Tomcat, MySQL y Adminer de la materia) no se toca.
+- **Todo en Docker, en el repo del front** (`docker-compose.prod.yml` y `deploy.sh`): front (nginx con el build de `ng build`), backend (JAR, misma imagen que en desarrollo), MySQL 8.4 propio y Adminer. Ningún contenedor publica puertos; solo el front está en la red de la infra, así el backend y la base no son accesibles desde afuera.
+- **Front, API y WebSocket por el mismo origen**: el nginx del front sirve Angular y reenvía `/api/` (REST y WebSocket), Swagger y `/adminer/`. Las URLs del front ya eran relativas, así que no cambia nada en Angular ni hace falta CORS.
+- **`server.forward-headers-strategy=framework`**: el HTTPS termina en el nginx de la VM y al backend le llega HTTP. Con esta propiedad el backend usa `X-Forwarded-Proto`/`Host` para conocer la URL original: el WebSocket (que solo acepta el mismo origen) compara bien `https://gaslogix.duckdns.org` y Swagger arma sus URLs con https. En desarrollo no cambia nada.
+- **`dev.info.enabled` por variable de entorno** (`DEV_INFO_ENABLED`, por defecto `true`): en la VM es `false` y los errores no muestran detalle técnico.
+- **Memoria**: la VM tiene 3,4 GB y comparte con la infra de la materia; el backend corre con `-Xmx512m` y la VM tiene 2 GB de swap para compilar Angular y Maven.
+- **Certificado** de Let's Encrypt con `certbot --standalone`, como los demás dominios de la VM. certbot los renueva solo, pero el nginx usa copias en `~/infra_iw3/nginx/cert/`: después de cada renovación hay que copiarlos y reiniciar ese nginx (README del front).
+
+### Impacto en otros tickets
+
+- **Final 11:** la demo de Newman corre contra la VM con `--env-var urlBase=https://gaslogix.duckdns.org`. El compose de producción pasa las variables del mail.
+- **Final 12:** `deploy.sh` despliega `develop` por defecto; cuando `main` tenga la versión final, `./deploy.sh main`.
