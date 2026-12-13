@@ -524,3 +524,23 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 ### Impacto en otros tickets
 
 - **Final 11 (simulación):** durante la carga simulada, la alarma aparece en el header, en el monitor y en el detalle sin recargar.
+
+## Final 11 · Simulación de carga para la demo (Mirko Bubica)
+
+### Decisiones
+
+- **Carpeta `4 · Demo` en la colección** con el circuito completo de una orden nueva, sin valores escritos a mano: cada request guarda en el entorno lo que usa el siguiente. Corre entera con **un solo comando** de Newman (`newman run ... --folder "4 · Demo" -d postman/simulacion-carga.json`). El Runner de la app haría lo mismo, pero en el plan gratuito no permite archivos de datos; la app queda para probar los endpoints de a uno.
+  - Con un archivo de datos el Runner repite la carpeta una vez por fila (una vuelta por lectura). Cada request decide en qué vuelta actúa con `pm.info.iteration` y `pm.execution.skipRequest()`: `a · Preparar orden` solo en la primera, `b · Lecturas` en todas y `c · Cierre y conciliación` solo en la última.
+  - La pausa de 1 s entre lecturas va en el script previo de la lectura (`setTimeout`) y no en el Delay del Runner, porque el Delay también se aplica a los pasos salteados (cada vuelta esperaría por los 9 requests y no por 1).
+  - `a · Preparar orden`: los login del operador y del caudalímetro (la demo no depende de correr antes `0 · Login`); la recepción arma el número de orden con mes, día, hora, minuto y segundo (`numeroOrdenDemo`) y la carga prevista una hora después, así se puede ensayar varias veces sin recrear la base. El pesaje inicial guarda la contraseña en `passwordDemo` y la validación la usa.
+  - `b · Lecturas (Runner)`: un request con las variables del archivo de datos y el token del caudalímetro.
+  - `c · Cierre y conciliación`: cierre, pesaje final (tara 8500 + 10000 kg + 60 kg de diferencia) y consulta. Los tests verifican neto, producto cargado y diferencia.
+  - Mandados a mano con Send, los requests funcionan igual (es la vuelta 0 de 1).
+- **Lecturas** en `postman/simulacion-carga.json`, generadas por `postman/generar-simulacion.js` (Node, sin dependencias; siempre da los mismos valores): 60 lecturas, una por segundo. La masa llega justo al preset (10000 kg), con arranque lento y frenada al final; el caudal es coherente con la masa, así el ETA baja hasta 0. La carga dura 1 minuto, mucho más rápido que una real, para la presentación. La temperatura ronda los 18 °C y supera los 50 °C en las lecturas 16 a 19 y 46 a 49: la primera subida muestra que la alarma no se repite mientras está pendiente y la segunda, que vuelve a dispararse después de aceptarla.
+- **Entorno versionado** (`postman/GasLogix.postman_environment.json`): `urlBase`, los usuarios de prueba de `data.sql` para los login y las variables que completan los login y la demo. Antes no estaba en el repo y los login dependían del entorno local de cada uno.
+- **Guion** en `docs/demo.md`: qué levantar, el Run automático (Postman y Newman), qué mostrar en el front en cada momento (tiempo real, alarma, aceptación, conciliación) y el paso a paso para explicar cada request.
+
+### Impacto en otros tickets
+
+- **Final 10 (VM):** la demo corre igual contra la VM cambiando `urlBase` en el entorno. El mail solo sale si el backend recibe las variables `MAIL_*` y `ALARMA_MAIL_DESTINATARIOS` (hoy las pasa el compose de `infra/`, no el del front).
+- **Final 12 (cierre):** `docs/demo.md` es la base de la demo de la presentación.

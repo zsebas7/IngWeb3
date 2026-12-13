@@ -1,0 +1,362 @@
+[
+  {
+    "masaAcumulada": 53.6,
+    "densidad": 0.54,
+    "temperatura": 18,
+    "caudal": 192943.28
+  },
+  {
+    "masaAcumulada": 148.88,
+    "densidad": 0.5402,
+    "temperatura": 18.09,
+    "caudal": 343010.27
+  },
+  {
+    "masaAcumulada": 285.84,
+    "densidad": 0.5405,
+    "temperatura": 18.17,
+    "caudal": 493077.27
+  },
+  {
+    "masaAcumulada": 464.49,
+    "densidad": 0.5407,
+    "temperatura": 18.25,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 643.14,
+    "densidad": 0.541,
+    "temperatura": 18.32,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 821.8,
+    "densidad": 0.5412,
+    "temperatura": 18.39,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 1000.45,
+    "densidad": 0.5415,
+    "temperatura": 18.45,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 1179.1,
+    "densidad": 0.5417,
+    "temperatura": 18.5,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 1357.75,
+    "densidad": 0.542,
+    "temperatura": 18.55,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 1536.4,
+    "densidad": 0.5422,
+    "temperatura": 18.58,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 1715.05,
+    "densidad": 0.5425,
+    "temperatura": 18.59,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 1893.7,
+    "densidad": 0.5427,
+    "temperatura": 18.6,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 2072.35,
+    "densidad": 0.543,
+    "temperatura": 18.59,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 2251,
+    "densidad": 0.5432,
+    "temperatura": 18.58,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 2429.66,
+    "densidad": 0.5434,
+    "temperatura": 18.55,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 2608.31,
+    "densidad": 0.5437,
+    "temperatura": 44.19,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 2786.96,
+    "densidad": 0.5439,
+    "temperatura": 55.45,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 2965.61,
+    "densidad": 0.5441,
+    "temperatura": 55.39,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 3144.26,
+    "densidad": 0.5443,
+    "temperatura": 55.32,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 3322.91,
+    "densidad": 0.5446,
+    "temperatura": 55.25,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 3501.56,
+    "densidad": 0.5448,
+    "temperatura": 43.85,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 3680.21,
+    "densidad": 0.545,
+    "temperatura": 18.08,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 3858.87,
+    "densidad": 0.5452,
+    "temperatura": 18,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 4037.52,
+    "densidad": 0.5454,
+    "temperatura": 17.91,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 4216.17,
+    "densidad": 0.5456,
+    "temperatura": 17.83,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 4394.82,
+    "densidad": 0.5459,
+    "temperatura": 17.75,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 4573.47,
+    "densidad": 0.5461,
+    "temperatura": 17.67,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 4752.12,
+    "densidad": 0.5462,
+    "temperatura": 17.61,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 4930.77,
+    "densidad": 0.5464,
+    "temperatura": 17.55,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 5109.42,
+    "densidad": 0.5466,
+    "temperatura": 17.49,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 5288.08,
+    "densidad": 0.5468,
+    "temperatura": 17.45,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 5466.73,
+    "densidad": 0.547,
+    "temperatura": 17.42,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 5645.38,
+    "densidad": 0.5472,
+    "temperatura": 17.41,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 5824.03,
+    "densidad": 0.5473,
+    "temperatura": 17.4,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 6002.68,
+    "densidad": 0.5475,
+    "temperatura": 17.41,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 6181.33,
+    "densidad": 0.5477,
+    "temperatura": 17.42,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 6359.98,
+    "densidad": 0.5478,
+    "temperatura": 17.45,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 6538.63,
+    "densidad": 0.548,
+    "temperatura": 17.5,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 6717.28,
+    "densidad": 0.5481,
+    "temperatura": 17.55,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 6895.94,
+    "densidad": 0.5483,
+    "temperatura": 17.61,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 7074.59,
+    "densidad": 0.5484,
+    "temperatura": 17.68,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 7253.24,
+    "densidad": 0.5485,
+    "temperatura": 17.75,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 7431.89,
+    "densidad": 0.5487,
+    "temperatura": 17.83,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 7610.54,
+    "densidad": 0.5488,
+    "temperatura": 17.92,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 7789.19,
+    "densidad": 0.5489,
+    "temperatura": 18,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 7967.84,
+    "densidad": 0.549,
+    "temperatura": 43.77,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 8146.49,
+    "densidad": 0.5491,
+    "temperatura": 55.17,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 8325.15,
+    "densidad": 0.5492,
+    "temperatura": 55.25,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 8503.8,
+    "densidad": 0.5493,
+    "temperatura": 55.33,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 8682.45,
+    "densidad": 0.5494,
+    "temperatura": 55.39,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 8861.1,
+    "densidad": 0.5495,
+    "temperatura": 44.14,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 9039.75,
+    "densidad": 0.5496,
+    "temperatura": 18.51,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 9218.4,
+    "densidad": 0.5496,
+    "temperatura": 18.55,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 9397.05,
+    "densidad": 0.5497,
+    "temperatura": 18.58,
+    "caudal": 643144.26
+  },
+  {
+    "masaAcumulada": 9553.37,
+    "densidad": 0.5498,
+    "temperatura": 18.59,
+    "caudal": 562751.23
+  },
+  {
+    "masaAcumulada": 9687.36,
+    "densidad": 0.5498,
+    "temperatura": 18.6,
+    "caudal": 482358.2
+  },
+  {
+    "masaAcumulada": 9799.02,
+    "densidad": 0.5499,
+    "temperatura": 18.59,
+    "caudal": 401965.16
+  },
+  {
+    "masaAcumulada": 9888.34,
+    "densidad": 0.5499,
+    "temperatura": 18.58,
+    "caudal": 321572.13
+  },
+  {
+    "masaAcumulada": 9955.34,
+    "densidad": 0.5499,
+    "temperatura": 18.54,
+    "caudal": 241179.1
+  },
+  {
+    "masaAcumulada": 10000,
+    "densidad": 0.55,
+    "temperatura": 18.5,
+    "caudal": 160786.07
+  }
+]
