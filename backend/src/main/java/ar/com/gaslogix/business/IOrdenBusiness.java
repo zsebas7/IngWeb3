@@ -15,6 +15,7 @@ import ar.com.gaslogix.business.exception.FoundException;
 import ar.com.gaslogix.business.exception.InvalidStateException;
 import ar.com.gaslogix.business.exception.NotFoundException;
 import ar.com.gaslogix.model.Orden;
+import ar.com.gaslogix.model.dto.CantidadPorEstadoResponse;
 import ar.com.gaslogix.model.dto.ConciliacionResponse;
 import ar.com.gaslogix.model.dto.LecturaCargaResponse;
 import ar.com.gaslogix.model.dto.OrdenDetalleResponse;
@@ -58,4 +59,7 @@ public interface IOrdenBusiness {
 
 	// Lecturas guardadas en detalle_carga, ordenadas por fecha (para los gráficos). Solo lectura
 	public List<LecturaCargaResponse> listarLecturas(Long numeroOrden) throws NotFoundException, BusinessException;
+
+	// Inicio del front: cantidad de órdenes en cada estado, de 1 a 4 (con 0 si no hay). Solo lectura
+	public List<CantidadPorEstadoResponse> resumenPorEstado() throws BusinessException;
 }

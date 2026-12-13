@@ -77,6 +77,14 @@ public class OrdenRestController extends BaseRestController {
 			  "preset": 10000
 			}""";
 
+	private static final String EJEMPLO_RESUMEN = """
+			[
+			  { "estado": 1, "cantidad": 3 },
+			  { "estado": 2, "cantidad": 1 },
+			  { "estado": 3, "cantidad": 0 },
+			  { "estado": 4, "cantidad": 12 }
+			]""";
+
 	private static final String EJEMPLO_LISTADO = """
 			{
 			  "content": [
@@ -423,6 +431,28 @@ public class OrdenRestController extends BaseRestController {
 			return new ResponseEntity<>(ordenBusiness.listar(estado, numeroOrden, desde, hasta, pageable), HttpStatus.OK);
 		} catch (BadRequestException e) {
 			return new ResponseEntity<>(response.build(HttpStatus.BAD_REQUEST, e, e.getMessage()), HttpStatus.BAD_REQUEST);
+		} catch (BusinessException e) {
+			return new ResponseEntity<>(response.build(HttpStatus.INTERNAL_SERVER_ERROR, e, e.getMessage()),
+					HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@Operation(operationId = "resumen-ordenes", summary = "Inicio: cantidad de órdenes en cada estado.",
+			description = "Devuelve siempre los cuatro estados, de 1 a 4; un estado sin órdenes viene con cantidad 0.")
+	@ApiResponses(value = {
+			@ApiResponse(responseCode = "200", description = "Cantidad de órdenes por estado.", content = {
+					@Content(mediaType = "application/json", examples = @ExampleObject(name = "Resumen", value = EJEMPLO_RESUMEN)) }),
+			@ApiResponse(responseCode = "401", description = "Falta el token o es inválido.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "403", description = "El usuario no tiene rol OPERADOR ni ADMIN.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }),
+			@ApiResponse(responseCode = "500", description = "Error interno.", content = {
+					@Content(mediaType = "application/json", schema = @Schema(implementation = StandartResponse.class)) }) })
+	@PreAuthorize("hasRole('OPERADOR') or hasRole('ADMIN')")
+	@GetMapping(value = Constants.URL_ORDENES + "/resumen", produces = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<?> resumenPorEstado() {
+		try {
+			return new ResponseEntity<>(ordenBusiness.resumenPorEstado(), HttpStatus.OK);
 		} catch (BusinessException e) {
 			return new ResponseEntity<>(response.build(HttpStatus.INTERNAL_SERVER_ERROR, e, e.getMessage()),
 					HttpStatus.INTERNAL_SERVER_ERROR);

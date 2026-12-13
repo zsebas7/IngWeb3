@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,6 +38,7 @@ import ar.com.gaslogix.model.OrdenEstadoLog;
 import ar.com.gaslogix.model.Producto;
 import ar.com.gaslogix.model.deserializer.OrdenJsonDeserializer;
 import ar.com.gaslogix.model.dto.CambioEstadoResponse;
+import ar.com.gaslogix.model.dto.CantidadPorEstadoResponse;
 import ar.com.gaslogix.model.dto.ConciliacionResponse;
 import ar.com.gaslogix.model.dto.LecturaCargaResponse;
 import ar.com.gaslogix.model.dto.OrdenDetalleResponse;
@@ -373,6 +375,30 @@ public class OrdenBusiness implements IOrdenBusiness {
 			log.error(e.getMessage(), e);
 			throw BusinessException.builder().ex(e).build();
 		}
+	}
+
+	// Solo lectura: una consulta con GROUP BY. Un estado sin órdenes no aparece en el resultado y se completa con 0,
+	// así el front recibe siempre los cuatro estados
+	@Override
+	public List<CantidadPorEstadoResponse> resumenPorEstado() throws BusinessException {
+		List<CantidadPorEstadoResponse> encontradas;
+		try {
+			encontradas = ordenDAO.cantidadPorEstado();
+		} catch (Exception e) {
+			log.error(e.getMessage(), e);
+			throw BusinessException.builder().ex(e).build();
+		}
+		List<CantidadPorEstadoResponse> resumen = new ArrayList<>();
+		for (int estado = Constants.ESTADO_PENDIENTE_PESAJE_INICIAL; estado <= Constants.ESTADO_FINALIZADA; estado++) {
+			long cantidad = 0;
+			for (CantidadPorEstadoResponse c : encontradas) {
+				if (c.estado() == estado) {
+					cantidad = c.cantidad();
+				}
+			}
+			resumen.add(new CantidadPorEstadoResponse(estado, cantidad));
+		}
+		return resumen;
 	}
 
 	// AVG devuelve Double: se pasa a BigDecimal con los mismos decimales que la columna. Toda orden cerrada tiene
