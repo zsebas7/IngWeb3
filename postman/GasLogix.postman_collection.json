@@ -477,6 +477,27 @@
 						"description": "Lecturas guardadas en detalle_carga, ordenadas por fecha (para los gráficos). Una orden sin lecturas devuelve []. Con un número que no existe responde 404."
 					},
 					"response": []
+				},
+				{
+					"name": "4 Resumen por estado",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/ordenes/resumen",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"ordenes",
+								"resumen"
+							]
+						},
+						"description": "Cantidad de órdenes en cada estado, para la página de inicio. Siempre trae los cuatro estados; uno sin órdenes viene con cantidad 0."
+					},
+					"response": []
 				}
 			]
 		},

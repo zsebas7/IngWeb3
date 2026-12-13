@@ -1,6 +1,7 @@
 package ar.com.gaslogix.model.persistence;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -11,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import ar.com.gaslogix.model.Orden;
+import ar.com.gaslogix.model.dto.CantidadPorEstadoResponse;
 import ar.com.gaslogix.model.dto.OrdenListadoResponse;
 
 @Repository
@@ -38,4 +40,9 @@ public interface OrdenRepository extends JpaRepository<Orden, Long> {
 			countQuery = "SELECT COUNT(o) FROM Orden o " + FILTRO_LISTADO)
 	Page<OrdenListadoResponse> listar(@Param("estado") Integer estado, @Param("numeroOrden") String numeroOrden,
 			@Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta, Pageable pageable);
+
+	// Inicio del front: SELECT estado, COUNT(*) FROM orden GROUP BY estado. Un estado sin órdenes no aparece
+	@Query("SELECT new ar.com.gaslogix.model.dto.CantidadPorEstadoResponse(o.estado, COUNT(o)) FROM Orden o "
+			+ "GROUP BY o.estado")
+	List<CantidadPorEstadoResponse> cantidadPorEstado();
 }
