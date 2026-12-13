@@ -767,12 +767,128 @@
 		},
 		{
 			"name": "4 · Demo",
-			"description": "Circuito completo de una orden para la presentación, con los pasos encadenados (cada request guarda en el entorno lo que usa el siguiente). Antes: los login de 0 · Login. Orden: a · Preparar orden (uno por uno) → Runner de b · Lecturas con postman/simulacion-carga.json y 1000 ms de demora → c · Cierre y conciliación. Guion completo en docs/demo.md.",
+			"description": "Circuito completo de una orden nueva para la presentación, con los pasos encadenados (cada request guarda en el entorno lo que usa el siguiente). Automático: Runner sobre esta carpeta con el archivo de datos postman/simulacion-carga.json y sin Delay (los login, la recepción, el pesaje y la contraseña van en la primera vuelta; una lectura por vuelta, cada 1 s; el cierre y la conciliación en la última). También se puede mandar cada request a mano. Guion en docs/demo.md.",
 			"item": [
 				{
 					"name": "a · Preparar orden",
-					"description": "Recepción, pesaje inicial y validación de la contraseña de una orden nueva (numeroOrdenDemo).",
+					"description": "Login, recepción, pesaje inicial y validación de la contraseña de una orden nueva (numeroOrdenDemo). Con el Runner, solo en la primera vuelta.",
 					"item": [
+						{
+							"name": "Login operador",
+							"event": [
+								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Con el Runner y el archivo de datos, la carpeta se repite una vez por lectura: este paso va solo en la primera",
+											"if (pm.info.iteration > 0) {",
+											"    pm.execution.skipRequest();",
+											"}"
+										]
+									}
+								},
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Login (200)\", () => pm.response.to.have.status(200));",
+											"if (pm.response.code === 200) {",
+											"    pm.environment.set(\"token\", pm.response.json().token);",
+											"}"
+										]
+									}
+								}
+							],
+							"request": {
+								"auth": {
+									"type": "noauth"
+								},
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/login",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"login"
+									]
+								},
+								"description": "Mismo login que 0 · Login, para que la demo corra sola desde el Runner.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"username\": \"{{usuarioOperador}}\",\n  \"password\": \"{{passOperador}}\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Login caudalímetro",
+							"event": [
+								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Con el Runner y el archivo de datos, la carpeta se repite una vez por lectura: este paso va solo en la primera",
+											"if (pm.info.iteration > 0) {",
+											"    pm.execution.skipRequest();",
+											"}"
+										]
+									}
+								},
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Login (200)\", () => pm.response.to.have.status(200));",
+											"if (pm.response.code === 200) {",
+											"    pm.environment.set(\"tokenCaudalimetro\", pm.response.json().token);",
+											"}"
+										]
+									}
+								}
+							],
+							"request": {
+								"auth": {
+									"type": "noauth"
+								},
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/login",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"login"
+									]
+								},
+								"description": "Mismo login que 0 · Login, para que la demo corra sola desde el Runner.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"username\": \"{{usuarioCaudalimetro}}\",\n  \"password\": \"{{passCaudalimetro}}\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"response": []
+						},
 						{
 							"name": "1 Recepción de la orden",
 							"event": [
@@ -781,6 +897,10 @@
 									"script": {
 										"type": "text/javascript",
 										"exec": [
+											"// Con el Runner y el archivo de datos, la carpeta se repite una vez por lectura: este paso va solo en la primera",
+											"if (pm.info.iteration > 0) {",
+											"    pm.execution.skipRequest();",
+											"}",
 											"// Número de orden nuevo en cada ensayo (mes, día, hora, minuto y segundo): no hace falta recrear la base",
 											"const ahora = new Date();",
 											"const dos = (n) => String(n).padStart(2, '0');",
@@ -833,6 +953,18 @@
 							"name": "2 Pesaje inicial",
 							"event": [
 								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Con el Runner y el archivo de datos, la carpeta se repite una vez por lectura: este paso va solo en la primera",
+											"if (pm.info.iteration > 0) {",
+											"    pm.execution.skipRequest();",
+											"}"
+										]
+									}
+								},
+								{
 									"listen": "test",
 									"script": {
 										"type": "text/javascript",
@@ -879,6 +1011,18 @@
 							"name": "3 Validar contraseña",
 							"event": [
 								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Con el Runner y el archivo de datos, la carpeta se repite una vez por lectura: este paso va solo en la primera",
+											"if (pm.info.iteration > 0) {",
+											"    pm.execution.skipRequest();",
+											"}"
+										]
+									}
+								},
+								{
 									"listen": "test",
 									"script": {
 										"type": "text/javascript",
@@ -922,11 +1066,24 @@
 				},
 				{
 					"name": "b · Lecturas (Runner)",
-					"description": "Correr esta carpeta con el Runner: archivo de datos postman/simulacion-carga.json (300 lecturas) y Delay de 1000 ms. Usa el token del caudalímetro.",
+					"description": "Una lectura por vuelta del Runner, con los valores del archivo de datos y el token del caudalímetro. Espera 1 s antes de cada lectura (menos la primera).",
 					"item": [
 						{
 							"name": "Lectura del caudalímetro",
 							"event": [
+								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Una lectura por segundo, como el caudalímetro: espera 1 s antes de mandar (menos la primera).",
+											"// La pausa va acá y no en el Delay del Runner, porque el Delay también se aplica a los pasos salteados",
+											"if (pm.info.iteration > 0) {",
+											"    setTimeout(() => {}, 1000);",
+											"}"
+										]
+									}
+								},
 								{
 									"listen": "test",
 									"script": {
@@ -963,7 +1120,7 @@
 										"datos-carga"
 									]
 								},
-								"description": "Una lectura por iteración, con los valores de postman/simulacion-carga.json. Solo se corre con el Runner (sin el archivo de datos el body queda incompleto).",
+								"description": "Una lectura por vuelta del Runner, con los valores de postman/simulacion-carga.json. Sin el archivo de datos el body queda incompleto.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"masaAcumulada\": {{masaAcumulada}},\n  \"densidad\": {{densidad}},\n  \"temperatura\": {{temperatura}},\n  \"caudal\": {{caudal}}\n}",
@@ -980,11 +1137,23 @@
 				},
 				{
 					"name": "c · Cierre y conciliación",
-					"description": "Después del Runner: cierre, pesaje final y consulta de la conciliación.",
+					"description": "Cierre, pesaje final y consulta de la conciliación. Con el Runner, solo en la última vuelta.",
 					"item": [
 						{
 							"name": "1 Cierre",
 							"event": [
+								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Con el Runner y el archivo de datos, este paso va solo en la última vuelta (después de todas las lecturas)",
+											"if (pm.info.iteration < pm.info.iterationCount - 1) {",
+											"    pm.execution.skipRequest();",
+											"}"
+										]
+									}
+								},
 								{
 									"listen": "test",
 									"script": {
@@ -1018,6 +1187,18 @@
 						{
 							"name": "2 Pesaje final y conciliación",
 							"event": [
+								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Con el Runner y el archivo de datos, este paso va solo en la última vuelta (después de todas las lecturas)",
+											"if (pm.info.iteration < pm.info.iterationCount - 1) {",
+											"    pm.execution.skipRequest();",
+											"}"
+										]
+									}
+								},
 								{
 									"listen": "test",
 									"script": {
@@ -1064,6 +1245,18 @@
 						{
 							"name": "3 Consulta de conciliación",
 							"event": [
+								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Con el Runner y el archivo de datos, este paso va solo en la última vuelta (después de todas las lecturas)",
+											"if (pm.info.iteration < pm.info.iterationCount - 1) {",
+											"    pm.execution.skipRequest();",
+											"}"
+										]
+									}
+								},
 								{
 									"listen": "test",
 									"script": {
