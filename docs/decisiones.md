@@ -616,3 +616,20 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 
 Carpeta **5 · Configuración de la alarma**: consulta con el operador, cambio con el admin (deja los mismos destinatarios que había, para no borrar los de la demo), 403 con el operador y los 400 de mail inválido y umbral fuera de rango.
 
+
+## Mejoras del frontend · Simulador del recorrido (Sebastián Caparroz)
+
+### Decisiones
+
+- **Pantalla `/simulador`, solo para el ADMIN** (`adminGuard` y el ítem del menú solo con ese rol). Lleva una orden por los cinco puntos del circuito desde la web: recepción (SAP), pesaje inicial (balanza), contraseña de activación y lecturas (sistema de carga), cierre y pesaje final con la conciliación. Sirve para mostrar el circuito completo en la demo sin abrir Postman. **No hay cambios en el backend:** el admin ya podía usar todos los endpoints.
+- **Usa la API real, en los dos entornos (local y VM):** lo que crea son órdenes de verdad, que ven el monitor y el inicio de todos los usuarios, y una temperatura alta dispara una alarma real, con su mail. Por eso la pantalla lo avisa arriba de todo. Se decidió mostrarlo también en la VM para poder hacer la demo desde producción.
+- **Un paso a la vez (`mat-stepper` lineal):** cada paso se habilita cuando el back confirma el anterior y no se puede volver atrás, igual que los estados de la orden. Cada paso muestra el resultado en su título (número, tara, preset, kg cargados) y los errores del back en el mismo paso.
+- **Recepción con formulario reactivo** (componente `Recepcion`, que no conoce la API: valida y emite la orden):
+  - mismas reglas que el back, para avisar antes de enviar: el camión necesita código externo o patente y el chofer código externo o documento (validador cruzado `alMenosUno`), al menos una cisterna con nombre y capacidad;
+  - las cisternas son filas dinámicas (`FormArray`): agregar y quitar, entre 1 y 6;
+  - "Datos de ejemplo" completa una orden con un número tomado de la hora (no se repite) y siempre los mismos códigos externos, para que SAP sincronice el camión, el chofer, el cliente y el producto en lugar de crear otros;
+  - el 409 de orden repetida aparece debajo del número; el resto de los errores, arriba del formulario.
+- **Lecturas:** de a una o automáticas, una por segundo, hasta llegar al preset (ahí el sistema de carga corta la bomba). La masa siempre crece y nunca pasa el preset; la temperatura y el caudal varían un poco para que los gráficos del detalle no sean una línea recta. El botón "Temperatura alta" pone la próxima lectura 5 °C por encima del umbral configurado, para ver la alarma. Se muestran las últimas 5 lecturas y cuántas se guardaron en el detalle según la frecuencia.
+- **Pesaje final sugerido:** tara + lo cargado + 100 kg, como el ejemplo de la consigna (diferencia de 100 kg entre balanza y caudalímetro). Al terminar se ve la conciliación (el mismo componente del detalle, con su impresión) y un link a la orden.
+- **La contraseña incorrecta no cierra la sesión:** el back responde 401 cuando la contraseña de activación no coincide, y el `authInterceptor` cerraba la sesión ante cualquier 401. Ahora ese pedido lleva el contexto `EL_401_NO_ES_DE_SESION` (como `SIN_NOTIFICAR_ERROR`) y el interceptor lo deja pasar: el error se muestra en el paso.
+- **Salir a mitad del recorrido:** el guard de cambios sin guardar pregunta antes de salir. El aviso ahora acepta textos propios por pantalla (`avisoAlSalir()`): en el simulador explica que la orden queda en el estado al que llegó y que el recorrido no se puede retomar desde ahí.
