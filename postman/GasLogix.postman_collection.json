@@ -1311,6 +1311,276 @@
 					]
 				}
 			]
+		},
+		{
+			"name": "5 · Configuración de la alarma",
+			"description": "Umbral de temperatura y destinatarios del mail de alarma. GET: OPERADOR y ADMIN. PUT: solo ADMIN (correr antes 'Login admin'). El PUT de ejemplo deja los mismos destinatarios que había, para no borrar los de la demo.",
+			"item": [
+				{
+					"name": "1 Configuración actual",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"200 con umbral y destinatarios\", () => {",
+									"    pm.response.to.have.status(200);",
+									"    const json = pm.response.json();",
+									"    pm.expect(json.umbral).to.be.a(\"number\");",
+									"    pm.expect(json.destinatarios).to.be.an(\"array\");",
+									"    // El PUT siguiente reusa los destinatarios actuales",
+									"    pm.collectionVariables.set(\"destinatariosAlarma\", JSON.stringify(json.destinatarios));",
+									"});"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/configuracion/alarma",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"configuracion",
+								"alarma"
+							]
+						},
+						"description": "Con el token del operador (heredado de la colección): devuelve el umbral, los destinatarios y quién la cambió por última vez."
+					},
+					"response": []
+				},
+				{
+					"name": "2 Cambiar el umbral (admin)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"200 y registra al admin\", () => {",
+									"    pm.response.to.have.status(200);",
+									"    const json = pm.response.json();",
+									"    pm.expect(json.umbral).to.eql(50);",
+									"    pm.expect(json.usuarioModificacion).to.eql(\"admin\");",
+									"});"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/configuracion/alarma",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"configuracion",
+								"alarma"
+							]
+						},
+						"description": "Pone el umbral en 50 °C y deja los mismos destinatarios (los guardó el request anterior). Vale desde la lectura siguiente.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{tokenAdmin}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"umbral\": 50,\n  \"destinatarios\": {{destinatariosAlarma}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "3 Cambiar con el operador",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"El operador solo la puede ver: 403\", () => pm.response.to.have.status(403));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/configuracion/alarma",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"configuracion",
+								"alarma"
+							]
+						},
+						"description": "Con el token del operador: 403 (solo ADMIN la cambia).",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"umbral\": 45,\n  \"destinatarios\": []\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "4 Mail inválido",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Mail sin formato: 400\", () => pm.response.to.have.status(400));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/configuracion/alarma",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"configuracion",
+								"alarma"
+							]
+						},
+						"description": "Un destinatario sin formato de mail: 400 y no se guarda nada.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{tokenAdmin}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"umbral\": 50,\n  \"destinatarios\": [\"planta@gaslogix.com.ar\", \"esto-no-es-un-mail\"]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "5 Umbral fuera de rango",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Umbral mayor a 150 °C: 400\", () => pm.response.to.have.status(400));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{urlBase}}/api/v1/configuracion/alarma",
+							"host": [
+								"{{urlBase}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"configuracion",
+								"alarma"
+							]
+						},
+						"description": "El umbral tiene que estar entre -50 y 150 °C: 400.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{tokenAdmin}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"umbral\": 500,\n  \"destinatarios\": []\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "destinatariosAlarma",
+			"value": "[]"
 		}
 	]
 }

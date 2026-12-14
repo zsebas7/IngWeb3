@@ -13,6 +13,7 @@ public final class Constants {
 	public static final String URL_LOGIN = URL_BASE + "/login";
 	public static final String URL_ORDENES = URL_BASE + "/ordenes";
 	public static final String URL_ALARMAS = URL_BASE + "/alarmas";
+	public static final String URL_CONFIGURACION_ALARMA = URL_BASE + "/configuracion/alarma";
 
 	// WebSocket (STOMP): endpoint de conexión y destinos donde se publican las órdenes actualizadas y las alarmas
 	// creadas o aceptadas

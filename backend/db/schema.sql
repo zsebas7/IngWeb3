@@ -181,3 +181,15 @@ CREATE TABLE alarma (
     CONSTRAINT alarma_id_orden_foreign FOREIGN KEY (id_orden) REFERENCES orden (id),
     CONSTRAINT alarma_id_usuario_acepto_foreign FOREIGN KEY (id_usuario_acepto) REFERENCES usuario (id)
 );
+
+-- Configuración de la alarma de temperatura: una sola fila que edita el ADMIN desde el front.
+-- La primera vez se crea con los valores de application.properties (alarma.temperatura.umbral y
+-- alarma.mail.destinatarios); desde ahí manda esta tabla.
+CREATE TABLE configuracion_alarma (
+    id                       BIGINT         NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    umbral_temperatura       DECIMAL(5, 2)  NOT NULL, -- °C: por encima de este valor se dispara la alarma
+    destinatarios            VARCHAR(1000)  NOT NULL, -- mails separados por coma; vacío = no se manda mail
+    id_usuario_modificacion  BIGINT         NULL,     -- último que la cambió (NULL si nunca se editó)
+    fecha_modificacion       DATETIME       NULL,
+    CONSTRAINT configuracion_alarma_id_usuario_modificacion_foreign FOREIGN KEY (id_usuario_modificacion) REFERENCES usuario (id)
+);

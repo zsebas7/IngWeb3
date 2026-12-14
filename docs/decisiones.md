@@ -590,3 +590,29 @@ Cada ticket agrega acá las decisiones que tomó durante el desarrollo y cuáles
 - **Limitación conocida:** los navegadores no dejan sonar una página hasta que el usuario hizo algo en ella. Después de un F5 sin tocar nada, el primer aviso puede no sonar (el toast aparece igual).
 - **Toasts de aviso e info** en el `Notificador` (además de error y éxito), cada uno con su color de los design tokens. El de éxito, que usaba el color por defecto, pasa a verde.
 
+## Mejoras · Configuración de la alarma desde el front (Sebastián Caparroz)
+
+**Cambia una decisión anterior:** en el Final 07 el umbral y los destinatarios se configuraban en `application.properties` con variables de entorno, y cambiarlos requería editar el `.env` y reiniciar. Ahora se guardan en la base y los cambia el ADMIN desde la pantalla **Configuración**. Las variables `ALARMA_TEMPERATURA_UMBRAL` y `ALARMA_MAIL_DESTINATARIOS` siguen existiendo, pero solo como **valores iniciales**. El servidor de mail (`MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`) sigue en el `.env`: es un secreto y no se puede ver ni cambiar desde la web.
+
+### Decisiones
+
+- **Tabla `configuracion_alarma`** con una sola fila: `umbral_temperatura`, `destinatarios` (mails separados por coma), `id_usuario_modificacion` y `fecha_modificacion`. Se guarda **solo el último cambio** (quién y cuándo): alcanza para la consigna y es lo más simple. No hay fila en `data.sql`: la primera vez que se necesita, `ConfiguracionAlarmaBusiness` la crea con los valores de `application.properties`, así la variable de entorno del compose sigue valiendo para el arranque.
+- **`GET /api/v1/configuracion/alarma`** (OPERADOR y ADMIN) y **`PUT`** (solo ADMIN, `@PreAuthorize`). El `PUT` registra el usuario con `getUserLogged()` y valida (400): umbral obligatorio, entre -50 y 150 °C y con hasta 2 decimales; hasta 10 destinatarios con formato de mail. Los mails se guardan en minúsculas y sin repetidos. La lista puede ir vacía: no se manda mail, pero la alarma se crea igual.
+- **En memoria, no en cada lectura:** llega una lectura por segundo y la configuración casi nunca cambia, así que `ConfiguracionAlarmaBusiness.load()` la lee de la base una sola vez y la guarda en un atributo; `update()` la reemplaza al guardar. Es el mismo criterio que la corrección del profe sobre `detalle_carga`: no consultar la base en cada lectura. La primera carga es `synchronized` para que dos lecturas simultáneas no creen dos filas.
+- **`AlarmaBusiness.evaluarLectura` y `MailAlarmas`** leen el umbral y los destinatarios de esa configuración en lugar de `@Value`. Un cambio vale **desde la lectura siguiente**. Las **alarmas pendientes no cambian**: se dispararon con el umbral de ese momento y guardan la temperatura que las causó.
+- **Front:** pantalla `/configuracion`, en el menú para los dos roles. El operador la ve en **solo lectura** (formulario deshabilitado y un aviso); el admin la edita. Es un formulario reactivo que aplica lo de la clase de formularios profesionales:
+  - validación mientras se escribe y al guardar, con el mensaje debajo de cada campo; los mails se cargan como chips (Enter, coma o pegando varios juntos) y se validan al agregarlos;
+  - los 400 del back se muestran debajo del campo al que se refieren; los demás errores, arriba del formulario;
+  - skeleton mientras carga (nunca un formulario vacío) y estado de error con "Reintentar";
+  - "Guardar" deshabilitado sin cambios o mientras se guarda (con spinner), para evitar el doble envío; "Descartar cambios" vuelve a lo guardado;
+  - **cambios sin guardar:** el guard `cambiosSinGuardarGuard` (`CanDeactivate`) pregunta con un diálogo propio antes de salir de la pantalla, y `beforeunload` avisa si se recarga o se cierra la pestaña. El diálogo se carga recién cuando hace falta (import dinámico) para no sumarlo a la carga inicial. Si la sesión ya se cerró, deja salir sin preguntar.
+- **Reutilizables para el simulador (etapa 3):** el diálogo `Confirmacion`, el guard de cambios sin guardar y los validadores (`FORMATO_MAIL`, `maximoDecimales`).
+
+### Hay que recrear la base
+
+`schema.sql` suma la tabla `configuracion_alarma`. Con `ddl-auto=validate`, el backend no arranca hasta recrear la base (`docker compose down -v` y `up`) o crear la tabla a mano con el `CREATE TABLE` de `schema.sql`.
+
+### Postman
+
+Carpeta **5 · Configuración de la alarma**: consulta con el operador, cambio con el admin (deja los mismos destinatarios que había, para no borrar los de la demo), 403 con el operador y los 400 de mail inválido y umbral fuera de rango.
+
