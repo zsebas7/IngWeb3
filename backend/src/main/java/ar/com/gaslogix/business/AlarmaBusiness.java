@@ -9,7 +9,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -56,9 +55,9 @@ public class AlarmaBusiness implements IAlarmaBusiness {
 	@Autowired
 	private ApplicationEventPublisher eventPublisher;
 
-	// Temperatura (°C) a partir de la cual se dispara la alarma (application.properties / ALARMA_TEMPERATURA_UMBRAL)
-	@Value("${alarma.temperatura.umbral:50}")
-	private BigDecimal umbral;
+	// Umbral de temperatura (°C): lo cambia el ADMIN desde el front y se lee de memoria, sin consultar la base
+	@Autowired
+	private IConfiguracionAlarmaBusiness configuracionBusiness;
 
 	/**
 	 * Sin @Transactional propio: corre dentro de la transacción de la lectura (CargaBusiness.recibirDatoCarga). Si
@@ -66,7 +65,8 @@ public class AlarmaBusiness implements IAlarmaBusiness {
 	 * la lectura lo guarda en el mismo UPDATE.
 	 */
 	@Override
-	public boolean evaluarLectura(Orden orden, DatoCargaRequest dato, LocalDateTime fecha) {
+	public boolean evaluarLectura(Orden orden, DatoCargaRequest dato, LocalDateTime fecha) throws BusinessException {
+		BigDecimal umbral = configuracionBusiness.load().getUmbralTemperatura();
 		// "Por encima" del umbral: igual al umbral no dispara
 		if (dato.temperatura().compareTo(umbral) <= 0) {
 			return false;

@@ -18,7 +18,7 @@ public interface IAlarmaBusiness {
 
 	// Se llama desde la recepción de una lectura válida, dentro de su transacción y antes de guardar la orden.
 	// Si la temperatura supera el umbral y la orden no tiene una alarma pendiente, crea una. Devuelve si la creó
-	public boolean evaluarLectura(Orden orden, DatoCargaRequest dato, LocalDateTime fecha);
+	public boolean evaluarLectura(Orden orden, DatoCargaRequest dato, LocalDateTime fecha) throws BusinessException;
 
 	// Página de alarmas con filtros opcionales por estado (PENDIENTE / ACEPTADA) y parte del número de orden
 	public Page<AlarmaResponse> listar(String estado, String numeroOrden, Pageable pageable)
