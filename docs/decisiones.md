@@ -633,3 +633,15 @@ Carpeta **5 · Configuración de la alarma**: consulta con el operador, cambio c
 - **Pesaje final sugerido:** tara + lo cargado + 100 kg, como el ejemplo de la consigna (diferencia de 100 kg entre balanza y caudalímetro). Al terminar se ve la conciliación (el mismo componente del detalle, con su impresión) y un link a la orden.
 - **La contraseña incorrecta no cierra la sesión:** el back responde 401 cuando la contraseña de activación no coincide, y el `authInterceptor` cerraba la sesión ante cualquier 401. Ahora ese pedido lleva el contexto `EL_401_NO_ES_DE_SESION` (como `SIN_NOTIFICAR_ERROR`) y el interceptor lo deja pasar: el error se muestra en el paso.
 - **Salir a mitad del recorrido:** el guard de cambios sin guardar pregunta antes de salir. El aviso ahora acepta textos propios por pantalla (`avisoAlSalir()`): en el simulador explica que la orden queda en el estado al que llegó y que el recorrido no se puede retomar desde ahí.
+
+## Mejoras del frontend · Modo oscuro y tablas como tarjetas en el celular (Sebastián Caparroz)
+
+### Decisiones
+
+- **Modo oscuro con un botón en el header** (íconos `light_mode` / `dark_mode`, como el resto de los botones). La primera vez sigue la preferencia del sistema operativo; cuando el usuario elige, se recuerda en el navegador (`gaslogix.tema`). Lo maneja `TemaService` (`core/tema`), que pone la clase `tema-oscuro` en `<html>`.
+- **Se apoya en los design tokens:** el theme de Material ya define sus colores con `light-dark()`, así que cambia solo con `color-scheme: dark`. Los tokens propios (`--gl-*`: estados, alarmas, gráficos, brillo del skeleton) se redefinen en un único bloque `html.tema-oscuro` de `styles.scss`. Ninguna pantalla tiene colores propios del modo oscuro: es el beneficio de haber centralizado los colores antes.
+- **Sin destello claro al cargar:** un script corto en `index.html` pone la clase antes de que arranque Angular, con la misma regla que `TemaService`.
+- **Gráficos:** Chart.js dibuja en un canvas y no entiende variables de CSS ni `light-dark()`, así que `colorDelTema` le pasa el color ya resuelto por el navegador. Las series, los textos de los ejes, la leyenda y la grilla se recalculan cuando cambia el tema, y el gráfico se redibuja solo.
+- **La impresión sale siempre en claro:** el bloque oscuro está dentro de `@media screen`, así que la conciliación impresa o en PDF no gasta tinta ni cambia según el tema de quien imprime.
+- **Tablas como tarjetas en el celular (menos de 600 px):** el monitor y las alarmas usan la clase global `tabla-tarjetas`. Se oculta el encabezado, cada fila pasa a ser una tarjeta de dos columnas y cada dato muestra su título, que sale del atributo `data-etiqueta` de la celda. Es solo CSS: la tabla, el paginador y el click en la fila siguen iguales. En el celular no se puede ordenar tocando el encabezado (queda oculto); los filtros sí están.
+- **Header en el celular:** con el botón nuevo no entraba todo, así que el indicador de conexión muestra solo el punto verde o gris; el texto sigue en el tooltip y para el lector de pantalla.
