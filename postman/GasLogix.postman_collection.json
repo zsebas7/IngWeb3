@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "4d4d0f26-d093-469c-8345-f38ed93f6b0e",
 		"name": "GasLogix (manual)",
-		"description": "Un request por endpoint, con los valores escritos a mano para probar cada caso cambiándolos. Usar con el entorno \"GasLogix manual\". Hacer primero los login: el token del operador queda en token (es el que usa la colección por defecto), el del caudalímetro en tokenCaudalimetro y el del admin en tokenAdmin. Para probar con otro usuario, cambiar la variable en la pestaña Auth del request.",
+		"description": "Un request por endpoint, en el orden del circuito. Usar con el entorno \"GasLogix manual\".\n\nTokens automáticos: antes de cada request, si falta algún token, venció o es de otro servidor (urlBase de la PC o de la VM), el script de la colección loguea a los tres usuarios de prueba y guarda sus tokens: token (operador, el que usa la colección por defecto), tokenCaudalimetro y tokenAdmin. No hace falta correr antes los login.\n\nDatos encadenados: 1 Recepción crea una orden nueva (numeroOrden) y los demás requests de 1 · Orden, 2 · Consultas y 3 · Alarmas usan esa orden; el pesaje inicial guarda la contraseña y cada lectura suma 500 kg. Para probar otros casos, cambiar el body, la URL o el token de la pestaña Auth.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"auth": {
@@ -18,7 +18,7 @@
 	"item": [
 		{
 			"name": "0 · Login",
-			"description": "Guarda el token de cada usuario en el entorno.",
+			"description": "Login de cada usuario, para mostrarlo o para renovar un token a mano: guarda el token en el entorno. No hace falta correrlos antes de los demás requests (el script de la colección se loguea solo).",
 			"item": [
 				{
 					"name": "Login operador",
@@ -159,7 +159,7 @@
 		},
 		{
 			"name": "1 · Orden",
-			"description": "Endpoints de la orden en el orden del circuito. El número de orden va en la URL: cambiarlo a mano en cada request si se usa otro.",
+			"description": "El circuito de una orden, con los datos encadenados: 1 Recepción crea una orden nueva (numeroOrden) y los demás la usan. Se puede mandar cada request con Send, en orden, o la carpeta entera con Run (circuito completo con una lectura).",
 			"item": [
 				{
 					"name": "1 Recepción de la orden",
@@ -177,10 +177,10 @@
 								"ordenes"
 							]
 						},
-						"description": "SAP manda la orden. Queda en estado 1. Responde 201 con la URL en el header Location.",
+						"description": "SAP manda la orden: estado 1, 201 con la URL en el header Location. El script previo arma un número de orden nuevo cada vez (mes, día, hora, minuto y segundo) y la carga prevista una hora después; el número queda en numeroOrden para los demás requests. Para ver el 409 de una orden repetida, cambiar {{numeroOrden}} del body por un número ya usado.",
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"numeroOrden\": 1001,\n  \"codigoExterno\": \"SAP-ORD-1001\",\n  \"camion\": {\n    \"codigoExterno\": \"SAP-CAM-01\",\n    \"patente\": \"AB123CD\",\n    \"descripcion\": \"Scania\",\n    \"cisternas\": [\n      { \"nombre\": \"Cisterna 1\", \"capacidadLitros\": 10000 },\n      { \"nombre\": \"Cisterna 2\", \"capacidadLitros\": 5000 }\n    ]\n  },\n  \"chofer\": {\n    \"codigoExterno\": \"SAP-CHO-01\",\n    \"nombre\": \"Juan\",\n    \"apellido\": \"Perez\",\n    \"documento\": \"30111222\"\n  },\n  \"cliente\": {\n    \"codigoExterno\": \"SAP-CLI-01\",\n    \"razonSocial\": \"Refinor SRL\",\n    \"contacto\": \"compras@refinor.com\"\n  },\n  \"producto\": {\n    \"codigoExterno\": \"SAP-PRO-01\",\n    \"nombre\": \"Propano\",\n    \"descripcion\": \"GLP propano\"\n  },\n  \"fechaCargaPrevista\": \"2026-12-15T08:00:00\",\n  \"preset\": 10000\n}",
+							"raw": "{\n  \"numeroOrden\": {{numeroOrden}},\n  \"codigoExterno\": \"SAP-ORD-{{numeroOrden}}\",\n  \"camion\": {\n    \"codigoExterno\": \"SAP-CAM-01\",\n    \"patente\": \"AB123CD\",\n    \"descripcion\": \"Scania\",\n    \"cisternas\": [\n      { \"nombre\": \"Cisterna 1\", \"capacidadLitros\": 10000 },\n      { \"nombre\": \"Cisterna 2\", \"capacidadLitros\": 5000 }\n    ]\n  },\n  \"chofer\": {\n    \"codigoExterno\": \"SAP-CHO-01\",\n    \"nombre\": \"Juan\",\n    \"apellido\": \"Perez\",\n    \"documento\": \"30111222\"\n  },\n  \"cliente\": {\n    \"codigoExterno\": \"SAP-CLI-01\",\n    \"razonSocial\": \"Refinor SRL\",\n    \"contacto\": \"compras@refinor.com\"\n  },\n  \"producto\": {\n    \"codigoExterno\": \"SAP-PRO-01\",\n    \"nombre\": \"Propano\",\n    \"descripcion\": \"GLP propano\"\n  },\n  \"fechaCargaPrevista\": \"{{fechaCargaPrevista}}\",\n  \"preset\": 10000\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -188,7 +188,37 @@
 							}
 						}
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"// Orden nueva cada vez que se manda: no se repite el número (no da 409)",
+									"const ahora = new Date();",
+									"const dos = (n) => String(n).padStart(2, '0');",
+									"const numero = `${dos(ahora.getMonth() + 1)}${dos(ahora.getDate())}${dos(ahora.getHours())}${dos(ahora.getMinutes())}${dos(ahora.getSeconds())}`;",
+									"pm.environment.set('numeroOrden', Number(numero));",
+									"// Carga prevista: dentro de una hora (hora local, sin zona, como la espera el back)",
+									"const prevista = new Date(ahora.getTime() + 60 * 60 * 1000);",
+									"pm.environment.set('fechaCargaPrevista', `${prevista.getFullYear()}-${dos(prevista.getMonth() + 1)}-${dos(prevista.getDate())}T${dos(prevista.getHours())}:${dos(prevista.getMinutes())}:00`);",
+									"// La orden nueva todavía no tiene lecturas ni alarmas",
+									"pm.environment.set('masaCargadaOrden', 0);",
+									"pm.environment.unset('idAlarma');"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(`Orden ${pm.environment.get(\"numeroOrden\")} creada (201)`, () => pm.response.to.have.status(201));"
+								]
+							}
+						}
+					]
 				},
 				{
 					"name": "2 Pesaje inicial",
@@ -196,7 +226,7 @@
 						"method": "POST",
 						"header": [],
 						"url": {
-							"raw": "{{urlBase}}/api/v1/ordenes/1001/pesaje-inicial",
+							"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrden}}/pesaje-inicial",
 							"host": [
 								"{{urlBase}}"
 							],
@@ -204,11 +234,11 @@
 								"api",
 								"v1",
 								"ordenes",
-								"1001",
+								"{{numeroOrden}}",
 								"pesaje-inicial"
 							]
 						},
-						"description": "La balanza manda la tara: estado 2. La respuesta trae la contraseña de activación.",
+						"description": "La balanza manda la tara: estado 2. Guarda la contraseña de activación (passwordOrden) y la tara (taraOrden) para los pasos siguientes.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"tara\": 8500\n}",
@@ -219,7 +249,22 @@
 							}
 						}
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Pesaje registrado (200)\", () => pm.response.to.have.status(200));",
+									"if (pm.response.code === 200) {",
+									"    pm.environment.set('passwordOrden', pm.response.json().passwordActivacion);",
+									"    pm.environment.set('taraOrden', pm.response.json().tara);",
+									"}"
+								]
+							}
+						}
+					]
 				},
 				{
 					"name": "3 Validar contraseña",
@@ -227,7 +272,7 @@
 						"method": "POST",
 						"header": [],
 						"url": {
-							"raw": "{{urlBase}}/api/v1/ordenes/1001/validar-password",
+							"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrden}}/validar-password",
 							"host": [
 								"{{urlBase}}"
 							],
@@ -235,14 +280,14 @@
 								"api",
 								"v1",
 								"ordenes",
-								"1001",
+								"{{numeroOrden}}",
 								"validar-password"
 							]
 						},
-						"description": "Pegar la contraseña que devolvió el pesaje inicial. Responde el preset.",
+						"description": "Usa la contraseña que guardó el pesaje inicial (passwordOrden) y responde el preset. Para ver el error de contraseña incorrecta, cambiarla en el body.",
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"password\": 12345\n}",
+							"raw": "{\n  \"password\": {{passwordOrden}}\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -250,7 +295,19 @@
 							}
 						}
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Contraseña correcta (200)\", () => pm.response.to.have.status(200));",
+									"pm.test(\"Devuelve el preset\", () => pm.expect(pm.response.json().preset).to.be.a(\"number\"));"
+								]
+							}
+						}
+					]
 				},
 				{
 					"name": "4 Datos de carga",
@@ -258,7 +315,7 @@
 						"method": "POST",
 						"header": [],
 						"url": {
-							"raw": "{{urlBase}}/api/v1/ordenes/1001/datos-carga",
+							"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrden}}/datos-carga",
 							"host": [
 								"{{urlBase}}"
 							],
@@ -266,11 +323,11 @@
 								"api",
 								"v1",
 								"ordenes",
-								"1001",
+								"{{numeroOrden}}",
 								"datos-carga"
 							]
 						},
-						"description": "Lectura del caudalímetro (token del caudalímetro). La masa acumulada no puede bajar.",
+						"description": "Lectura del caudalímetro (token del caudalímetro). Cada Send suma 500 kg a la última lectura aceptada (masaCargadaOrden), así se puede mandar varias veces seguidas.",
 						"auth": {
 							"type": "bearer",
 							"bearer": [
@@ -283,7 +340,7 @@
 						},
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"masaAcumulada\": 1000,\n  \"densidad\": 0.54,\n  \"temperatura\": 18.5,\n  \"caudal\": 3000\n}",
+							"raw": "{\n  \"masaAcumulada\": {{masaLectura}},\n  \"densidad\": 0.54,\n  \"temperatura\": 18.5,\n  \"caudal\": 3000\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -291,7 +348,31 @@
 							}
 						}
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"// Cada lectura suma 500 kg a la última aceptada: la masa nunca baja y se puede mandar varias veces",
+									"pm.environment.set('masaLectura', Number(pm.environment.get('masaCargadaOrden') || 0) + 500);"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Lectura aceptada (200)\", () => pm.response.to.have.status(200));",
+									"if (pm.response.code === 200) {",
+									"    pm.environment.set('masaCargadaOrden', Number(pm.environment.get('masaLectura')));",
+									"}"
+								]
+							}
+						}
+					]
 				},
 				{
 					"name": "5 Cierre",
@@ -299,7 +380,7 @@
 						"method": "POST",
 						"header": [],
 						"url": {
-							"raw": "{{urlBase}}/api/v1/ordenes/1001/cierre",
+							"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrden}}/cierre",
 							"host": [
 								"{{urlBase}}"
 							],
@@ -307,13 +388,24 @@
 								"api",
 								"v1",
 								"ordenes",
-								"1001",
+								"{{numeroOrden}}",
 								"cierre"
 							]
 						},
 						"description": "El operador cierra la orden: estado 3. Necesita al menos una lectura."
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Orden cerrada (200)\", () => pm.response.to.have.status(200));"
+								]
+							}
+						}
+					]
 				},
 				{
 					"name": "6 Pesaje final y conciliación",
@@ -321,7 +413,7 @@
 						"method": "POST",
 						"header": [],
 						"url": {
-							"raw": "{{urlBase}}/api/v1/ordenes/1001/pesaje-final",
+							"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrden}}/pesaje-final",
 							"host": [
 								"{{urlBase}}"
 							],
@@ -329,14 +421,14 @@
 								"api",
 								"v1",
 								"ordenes",
-								"1001",
+								"{{numeroOrden}}",
 								"pesaje-final"
 							]
 						},
-						"description": "La balanza manda el pesaje final: estado 4. Devuelve la conciliación.",
+						"description": "La balanza manda el camión cargado: estado 4 y la conciliación. El script previo calcula el pesaje como tara + kilos cargados + 60 kg de diferencia.",
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"pesajeFinal\": 18600\n}",
+							"raw": "{\n  \"pesajeFinal\": {{pesajeFinalOrden}}\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -344,7 +436,31 @@
 							}
 						}
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"// Camión cargado: tara + lo que midió el caudalímetro + 60 kg de diferencia con la balanza",
+									"pm.environment.set('pesajeFinalOrden', Number(pm.environment.get('taraOrden')) + Number(pm.environment.get('masaCargadaOrden')) + 60);"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Pesaje final registrado (200)\", () => pm.response.to.have.status(200));",
+									"const conciliacion = pm.response.json();",
+									"pm.test(\"Producto cargado = última masa del caudalímetro\", () => pm.expect(conciliacion.productoCargado).to.eql(Number(pm.environment.get('masaCargadaOrden'))));",
+									"pm.test(\"Diferencia balanza - caudalímetro = 60 kg\", () => pm.expect(conciliacion.diferenciaBalanzaCaudalimetro).to.eql(60));"
+								]
+							}
+						}
+					]
 				},
 				{
 					"name": "7 Consulta de conciliación",
@@ -352,7 +468,7 @@
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{urlBase}}/api/v1/ordenes/1001/conciliacion",
+							"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrden}}/conciliacion",
 							"host": [
 								"{{urlBase}}"
 							],
@@ -360,19 +476,30 @@
 								"api",
 								"v1",
 								"ordenes",
-								"1001",
+								"{{numeroOrden}}",
 								"conciliacion"
 							]
 						},
 						"description": "Solo para órdenes en estado 4."
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Conciliación (200)\", () => pm.response.to.have.status(200));"
+								]
+							}
+						}
+					]
 				}
 			]
 		},
 		{
 			"name": "2 · Consultas",
-			"description": "Consultas del monitor y del detalle de órdenes (examen final). Solo OPERADOR y ADMIN.",
+			"description": "Consultas del monitor y del detalle de órdenes (examen final). Solo OPERADOR y ADMIN. Usan la última orden creada en 1 · Orden (numeroOrden).",
 			"item": [
 				{
 					"name": "1 Listado de órdenes",
@@ -433,7 +560,21 @@
 						},
 						"description": "Página de órdenes para el monitor: {content, page}. Filtros que se combinan: estado, parte del número de orden y rango de días de la carga prevista. Probar: activar los filtros; cambiar sort (con un campo no permitido, como tara, responde 400); con el token del caudalímetro responde 403."
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Página de órdenes (200)\", () => {",
+									"    pm.response.to.have.status(200);",
+									"    pm.expect(pm.response.json().content).to.be.an(\"array\");",
+									"});"
+								]
+							}
+						}
+					]
 				},
 				{
 					"name": "2 Detalle de la orden",
@@ -441,7 +582,7 @@
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{urlBase}}/api/v1/ordenes/1001",
+							"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrden}}",
 							"host": [
 								"{{urlBase}}"
 							],
@@ -449,12 +590,24 @@
 								"api",
 								"v1",
 								"ordenes",
-								"1001"
+								"{{numeroOrden}}"
 							]
 						},
 						"description": "Datos de la orden, entidades, fechas de cada evento, últimos valores e historial de estados con el usuario de cada paso. No trae la contraseña de activación. Con un número que no existe responde 404."
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Detalle de la orden (200)\", () => pm.response.to.have.status(200));",
+									"pm.test(\"Es la orden de numeroOrden\", () => pm.expect(pm.response.json().numeroOrden).to.eql(Number(pm.environment.get('numeroOrden'))));"
+								]
+							}
+						}
+					]
 				},
 				{
 					"name": "3 Lecturas de la orden",
@@ -462,7 +615,7 @@
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{urlBase}}/api/v1/ordenes/1001/detalles",
+							"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrden}}/detalles",
 							"host": [
 								"{{urlBase}}"
 							],
@@ -470,13 +623,27 @@
 								"api",
 								"v1",
 								"ordenes",
-								"1001",
+								"{{numeroOrden}}",
 								"detalles"
 							]
 						},
 						"description": "Lecturas guardadas en detalle_carga, ordenadas por fecha (para los gráficos). Una orden sin lecturas devuelve []. Con un número que no existe responde 404."
 					},
-					"response": []
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Lecturas de la orden (200)\", () => {",
+									"    pm.response.to.have.status(200);",
+									"    pm.expect(pm.response.json()).to.be.an(\"array\");",
+									"});"
+								]
+							}
+						}
+					]
 				},
 				{
 					"name": "4 Resumen por estado",
@@ -497,24 +664,48 @@
 						},
 						"description": "Cantidad de órdenes en cada estado, para la página de inicio. Siempre trae los cuatro estados; uno sin órdenes viene con cantidad 0."
 					},
-					"response": []
-				}
-			]
-		},
-		{
-			"name": "3 · Alarmas",
-			"description": "Alarmas de temperatura (examen final). Usa la orden 1001 en estado 2 (correr antes la carpeta 1 · Orden hasta \"4 Datos de carga\"). Correr en orden: la lectura caliente crea la alarma, el listado guarda su id en idAlarma y los siguientes la aceptan. El umbral por defecto es 50 °C (alarma.temperatura.umbral / ALARMA_TEMPERATURA_UMBRAL). Solo OPERADOR y ADMIN.",
-			"item": [
-				{
-					"name": "1 Lectura con temperatura alta",
+					"response": [],
 					"event": [
 						{
 							"listen": "test",
 							"script": {
 								"type": "text/javascript",
 								"exec": [
+									"pm.test(\"Resumen por estado (200)\", () => pm.response.to.have.status(200));"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "3 · Alarmas",
+			"description": "Alarmas de temperatura (examen final). Usan la orden de 1 · Orden (numeroOrden) en estado 2: correr antes 1 · Orden hasta \"3 Validar contraseña\". Correr en orden: la lectura caliente crea la alarma, el listado guarda su id en idAlarma y los siguientes la aceptan. El umbral inicial es 50 °C (se cambia en 5 · Configuración de la alarma). Solo OPERADOR y ADMIN.",
+			"item": [
+				{
+					"name": "1 Lectura con temperatura alta",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"// Cada lectura suma 500 kg a la última aceptada: la masa nunca baja y se puede mandar varias veces",
+									"pm.environment.set('masaLectura', Number(pm.environment.get('masaCargadaOrden') || 0) + 500);"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
 									"pm.test(\"La lectura caliente se acepta igual (200)\", () => pm.response.to.have.status(200));",
-									"pm.test(\"Guarda la temperatura como último valor\", () => pm.expect(pm.response.json().ultimaTemperatura).to.eql(55.5));"
+									"pm.test(\"Devuelve la temperatura recibida\", () => pm.expect(pm.response.json().temperatura).to.eql(55.5));",
+									"if (pm.response.code === 200) {",
+									"    pm.environment.set('masaCargadaOrden', Number(pm.environment.get('masaLectura')));",
+									"}"
 								]
 							}
 						}
@@ -534,7 +725,7 @@
 						"header": [],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"masaAcumulada\": 2000,\n  \"densidad\": 0.54,\n  \"temperatura\": 55.5,\n  \"caudal\": 3000\n}",
+							"raw": "{\n  \"masaAcumulada\": {{masaLectura}},\n  \"densidad\": 0.54,\n  \"temperatura\": 55.5,\n  \"caudal\": 3000\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -542,7 +733,7 @@
 							}
 						},
 						"url": {
-							"raw": "{{urlBase}}/api/v1/ordenes/1001/datos-carga",
+							"raw": "{{urlBase}}/api/v1/ordenes/{{numeroOrden}}/datos-carga",
 							"host": [
 								"{{urlBase}}"
 							],
@@ -550,11 +741,11 @@
 								"api",
 								"v1",
 								"ordenes",
-								"1001",
+								"{{numeroOrden}}",
 								"datos-carga"
 							]
 						},
-						"description": "Lectura del caudalímetro por encima del umbral (token del caudalímetro): crea una alarma PENDIENTE para la orden. Si la orden ya tiene una pendiente, no crea otra. Subir masaAcumulada si se repite (no puede bajar)."
+						"description": "Lectura del caudalímetro por encima del umbral (token del caudalímetro): crea una alarma PENDIENTE para la orden. Si la orden ya tiene una pendiente, no crea otra. Suma 500 kg a la última lectura, como 4 Datos de carga."
 					},
 					"response": []
 				},
@@ -571,8 +762,9 @@
 									"    pm.expect(pm.response.json()).to.have.property(\"content\").that.is.an(\"array\");",
 									"    pm.expect(pm.response.json()).to.have.property(\"page\");",
 									"});",
-									"const pendiente = pm.response.json().content.find((a) => a.numeroOrden === 1001 && a.estado === \"PENDIENTE\");",
-									"pm.test(\"La orden 1001 tiene una alarma pendiente\", () => pm.expect(pendiente).to.not.be.undefined);",
+									"const numero = Number(pm.environment.get('numeroOrden'));",
+									"const pendiente = pm.response.json().content.find((a) => a.numeroOrden === numero && a.estado === \"PENDIENTE\");",
+									"pm.test(`La orden ${numero} tiene una alarma pendiente`, () => pm.expect(pendiente).to.not.be.undefined);",
 									"if (pendiente) {",
 									"    pm.environment.set(\"idAlarma\", pendiente.id);",
 									"    pm.test(\"Guarda los valores de la lectura que la disparó\", () => pm.expect(pendiente.temperatura).to.be.above(50));",
@@ -623,7 +815,7 @@
 								}
 							]
 						},
-						"description": "Página de alarmas: {content, page}. Guarda en idAlarma el id de la alarma pendiente de la orden 1001. Probar: estado=ACEPTADA, numeroOrden, sort por un campo no permitido (400); con el token del caudalímetro, 403."
+						"description": "Página de alarmas: {content, page}. Guarda en idAlarma el id de la alarma pendiente de la orden de numeroOrden. Probar: estado=ACEPTADA, numeroOrden, sort por un campo no permitido (400); con el token del caudalímetro, 403."
 					},
 					"response": []
 				},
@@ -788,11 +980,11 @@
 		},
 		{
 			"name": "4 · Demo",
-			"description": "Circuito completo de una orden nueva para la presentación, con los pasos encadenados (cada request guarda en el entorno lo que usa el siguiente). Automático: Runner sobre esta carpeta con el archivo de datos postman/simulacion-carga.json y sin Delay (los login, la recepción, el pesaje y la contraseña van en la primera vuelta; una lectura por vuelta, cada 1 s; el cierre y la conciliación en la última). También se puede mandar cada request a mano. Guion en docs/demo.md.",
+			"description": "Circuito completo de una orden nueva para la presentación, con los pasos encadenados. Dos formas: (1) en la app, Run sobre a · Preparar orden (sin archivo de datos) y después Newman con b y c y el archivo de datos postman/simulacion-carga.json, que sigue con esa orden; (2) todo con Newman en un solo comando. Las lecturas van una por segundo; el cierre y la conciliación, en la última vuelta. Guion en docs/demo.md.",
 			"item": [
 				{
 					"name": "a · Preparar orden",
-					"description": "Login, recepción, pesaje inicial y validación de la contraseña de una orden nueva (numeroOrdenDemo). Con el Runner, solo en la primera vuelta.",
+					"description": "Login, recepción, pesaje inicial y validación de la contraseña de una orden nueva (numeroOrdenDemo). Se corre con Run desde la app (sin archivo de datos) o como primera vuelta de Newman.",
 					"item": [
 						{
 							"name": "Login operador",
@@ -1048,7 +1240,7 @@
 									"script": {
 										"type": "text/javascript",
 										"exec": [
-											"pm.test(\"Contraseña correcta (200)\", () => pm.response.to.have.status(200));",
+											"pm.test(`Orden ${pm.environment.get(\"numeroOrdenDemo\")} lista para la carga: contraseña correcta (200)`, () => pm.response.to.have.status(200));",
 											"pm.test(\"Devuelve el preset\", () => pm.expect(pm.response.json().preset).to.eql(10000));"
 										]
 									}
@@ -1070,7 +1262,7 @@
 										"validar-password"
 									]
 								},
-								"description": "El sistema de carga valida la contraseña y recibe el preset. Después se corre el Runner.",
+								"description": "El sistema de carga valida la contraseña y recibe el preset. La orden queda lista: la carga sigue con Newman (b · Carga continua y c · Cierre y conciliación).",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"password\": {{passwordDemo}}\n}",
@@ -1086,9 +1278,79 @@
 					]
 				},
 				{
-					"name": "b · Lecturas (Runner)",
-					"description": "Una lectura por vuelta del Runner, con los valores del archivo de datos y el token del caudalímetro. Espera 1 s antes de cada lectura (menos la primera).",
+					"name": "b · Carga continua (Newman)",
+					"description": "La carga con el archivo de datos: una lectura por vuelta, cada 1 s, con el token del caudalímetro. Si la corrida no tiene orden (numeroOrdenDemo vacío), en la primera vuelta busca la última preparada: la más nueva en estado 2 sin lecturas. Para elegir otra: --env-var numeroOrdenDemo=<número>.",
 					"item": [
+						{
+							"name": "Buscar la orden preparada",
+							"event": [
+								{
+									"listen": "prerequest",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"// Solo en la primera vuelta y si la corrida todavía no tiene orden: cuando Newman sigue una orden preparada desde",
+											"// la app (Run de a · Preparar orden). En el comando único, a · Preparar orden ya la creó y este paso se saltea.",
+											"if (pm.info.iteration > 0 || pm.environment.get('numeroOrdenDemo')) {",
+											"    pm.execution.skipRequest();",
+											"}"
+										]
+									}
+								},
+								{
+									"listen": "test",
+									"script": {
+										"type": "text/javascript",
+										"exec": [
+											"pm.test(\"Listado de órdenes en estado 2 (200)\", () => pm.response.to.have.status(200));",
+											"// La más nueva en estado 2 que todavía no recibió lecturas",
+											"const orden = (pm.response.json().content || []).find((o) => o.ultimaMasaAcumulada === null);",
+											"if (orden) {",
+											"    pm.environment.set('numeroOrdenDemo', orden.numeroOrden);",
+											"}",
+											"pm.test(orden ? `Sigue con la orden ${orden.numeroOrden}` : \"Hay una orden preparada (correr antes a · Preparar orden)\", () => {",
+											"    pm.expect(orden, \"No hay órdenes en estado 2 sin lecturas\").to.exist;",
+											"});"
+										]
+									}
+								}
+							],
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{urlBase}}/api/v1/ordenes?estado=2&page=0&size=50&sort=fechaRecepcion,desc",
+									"host": [
+										"{{urlBase}}"
+									],
+									"path": [
+										"api",
+										"v1",
+										"ordenes"
+									],
+									"query": [
+										{
+											"key": "estado",
+											"value": "2"
+										},
+										{
+											"key": "page",
+											"value": "0"
+										},
+										{
+											"key": "size",
+											"value": "50"
+										},
+										{
+											"key": "sort",
+											"value": "fechaRecepcion,desc"
+										}
+									]
+								},
+								"description": "Busca la orden que preparó a · Preparar orden: la más nueva en estado 2 sin lecturas, y la guarda en numeroOrdenDemo. Se saltea si la corrida ya tiene orden."
+							},
+							"response": []
+						},
 						{
 							"name": "Lectura del caudalímetro",
 							"event": [
@@ -1097,6 +1359,10 @@
 									"script": {
 										"type": "text/javascript",
 										"exec": [
+											"// Si no se encontró una orden preparada, no hay nada que cargar",
+											"if (!pm.environment.get('numeroOrdenDemo')) {",
+											"    pm.execution.skipRequest();",
+											"}",
 											"// Una lectura por segundo, como el caudalímetro: espera 1 s antes de mandar (menos la primera).",
 											"// La pausa va acá y no en el Delay del Runner, porque el Delay también se aplica a los pasos salteados",
 											"if (pm.info.iteration > 0) {",
@@ -1168,6 +1434,10 @@
 									"script": {
 										"type": "text/javascript",
 										"exec": [
+											"// Si no se encontró una orden preparada, no hay nada que cargar",
+											"if (!pm.environment.get('numeroOrdenDemo')) {",
+											"    pm.execution.skipRequest();",
+											"}",
 											"// Con el Runner y el archivo de datos, este paso va solo en la última vuelta (después de todas las lecturas)",
 											"if (pm.info.iteration < pm.info.iterationCount - 1) {",
 											"    pm.execution.skipRequest();",
@@ -1213,6 +1483,10 @@
 									"script": {
 										"type": "text/javascript",
 										"exec": [
+											"// Si no se encontró una orden preparada, no hay nada que cargar",
+											"if (!pm.environment.get('numeroOrdenDemo')) {",
+											"    pm.execution.skipRequest();",
+											"}",
 											"// Con el Runner y el archivo de datos, este paso va solo en la última vuelta (después de todas las lecturas)",
 											"if (pm.info.iteration < pm.info.iterationCount - 1) {",
 											"    pm.execution.skipRequest();",
@@ -1271,6 +1545,10 @@
 									"script": {
 										"type": "text/javascript",
 										"exec": [
+											"// Si no se encontró una orden preparada, no hay nada que cargar",
+											"if (!pm.environment.get('numeroOrdenDemo')) {",
+											"    pm.execution.skipRequest();",
+											"}",
 											"// Con el Runner y el archivo de datos, este paso va solo en la última vuelta (después de todas las lecturas)",
 											"if (pm.info.iteration < pm.info.iterationCount - 1) {",
 											"    pm.execution.skipRequest();",
@@ -1314,7 +1592,7 @@
 		},
 		{
 			"name": "5 · Configuración de la alarma",
-			"description": "Umbral de temperatura y destinatarios del mail de alarma. GET: OPERADOR y ADMIN. PUT: solo ADMIN (correr antes 'Login admin'). El PUT de ejemplo deja los mismos destinatarios que había, para no borrar los de la demo.",
+			"description": "Umbral de temperatura y destinatarios del mail de alarma. GET: OPERADOR y ADMIN. PUT: solo ADMIN (el token del admin se consigue solo). El PUT de ejemplo deja los mismos destinatarios que había, para no borrar los de la demo.",
 			"item": [
 				{
 					"name": "1 Configuración actual",
@@ -1581,6 +1859,71 @@
 		{
 			"key": "destinatariosAlarma",
 			"value": "[]"
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"// Login automático. Antes de cada request: si falta algún token, venció (duran 8 h) o es de otro servidor",
+					"// (urlBase de la PC o de la VM), se loguean los tres usuarios de prueba y se guardan sus tokens en el entorno.",
+					"const esLogin = pm.request.url.getPath().endsWith('/login');",
+					"const urlBase = pm.variables.get('urlBase');",
+					"if (!urlBase) {",
+					"    // Sin entorno elegido, las variables no existen y la URL queda como {{urlBase}}",
+					"    throw new Error('Elegí el entorno \"GasLogix manual\" (arriba a la derecha, donde dice No Environment)');",
+					"}",
+					"const usuarios = [",
+					"    { usuario: 'usuarioOperador', pass: 'passOperador', token: 'token' },",
+					"    { usuario: 'usuarioCaudalimetro', pass: 'passCaudalimetro', token: 'tokenCaudalimetro' },",
+					"    { usuario: 'usuarioAdmin', pass: 'passAdmin', token: 'tokenAdmin' },",
+					"];",
+					"const faltaAlguno = usuarios.some((u) => !pm.environment.get(u.token));",
+					"const vencidos = Date.now() > Number(pm.environment.get('tokensVencen') || 0);",
+					"const deOtroServidor = pm.environment.get('tokensDe') !== urlBase;",
+					"",
+					"if (!esLogin && (faltaAlguno || vencidos || deOtroServidor)) {",
+					"    let pendientes = usuarios.length;",
+					"    let todosBien = true;",
+					"    usuarios.forEach((u) => {",
+					"        pm.sendRequest({",
+					"            url: urlBase + '/api/v1/login',",
+					"            method: 'POST',",
+					"            header: [{ key: 'Content-Type', value: 'application/json' }],",
+					"            body: { mode: 'raw', raw: JSON.stringify({ username: pm.variables.get(u.usuario), password: pm.variables.get(u.pass) }) },",
+					"        }, (error, respuesta) => {",
+					"            if (!error && respuesta.code === 200) {",
+					"                pm.environment.set(u.token, respuesta.json().token);",
+					"            } else {",
+					"                todosBien = false;",
+					"                console.warn('Login automático de ' + pm.variables.get(u.usuario) + ': ' + (error || respuesta.code));",
+					"            }",
+					"            pendientes--;",
+					"            if (pendientes === 0 && todosBien) {",
+					"                // Se renuevan una hora antes de que venzan",
+					"                pm.environment.set('tokensVencen', Date.now() + 7 * 60 * 60 * 1000);",
+					"                pm.environment.set('tokensDe', urlBase);",
+					"            }",
+					"        });",
+					"    });",
+					"}"
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"// Si un request con token responde 401 (por ejemplo, después de recrear la base o cambiar JWT_SECRET),",
+					"// el próximo request vuelve a loguear a los tres usuarios",
+					"if (pm.response.code === 401 && !pm.request.url.getPath().endsWith('/login')) {",
+					"    pm.environment.unset('tokensVencen');",
+					"}"
+				]
+			}
 		}
 	]
 }
