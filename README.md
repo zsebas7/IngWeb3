@@ -135,11 +135,12 @@ El monitoreo se actualiza en vivo con WebSocket y STOMP, en lugar de consultar l
 
 ## Pruebas con Postman
 
-En `postman/` están la colección y el entorno local, y hay que importar los dos en Postman. La colección tiene un login por usuario, que guarda su token en el entorno, y un request por endpoint, en el orden del circuito.
+En `postman/` están la colección y el entorno local, y hay que importar los dos en Postman. La colección tiene un request por endpoint, en el orden del circuito.
 
-Los valores de cada request se escriben a mano. Para probar los distintos casos se cambian los datos del body, el número de orden de la URL o el token de la pestaña Auth: `{{token}}` para el operador, `{{tokenCaudalimetro}}` para el caudalímetro y `{{tokenAdmin}}` para el admin.
+- **Tokens automáticos:** antes de cada request, si falta algún token, venció o es de otro servidor, el script de la colección loguea a los tres usuarios de prueba y guarda sus tokens en el entorno: `{{token}}` (operador, el que usa la colección por defecto), `{{tokenCaudalimetro}}` y `{{tokenAdmin}}`. La carpeta **0 · Login** queda para mostrar el login.
+- **Datos encadenados:** **1 Recepción** crea una orden nueva en cada envío y los demás requests de **1 · Orden**, **2 · Consultas** y **3 · Alarmas** usan esa orden; el pesaje inicial guarda la contraseña, cada lectura suma 500 kg y el pesaje final se calcula solo. Se mandan con Send sin editar nada. Para probar otros casos se cambian el body, la URL o el token de la pestaña Auth.
 
-La carpeta **4 · Demo** corre el circuito completo de una orden nueva sin escribir nada a mano, con una carga simulada de 60 lecturas (1 minuto) (`postman/simulacion-carga.json`), en un solo comando de Newman. El paso a paso está en [docs/demo.md](docs/demo.md).
+La carpeta **4 · Demo** corre el circuito completo de una orden nueva con una carga simulada de 60 lecturas (1 minuto) (`postman/simulacion-carga.json`): la preparación de la orden con **Run** desde la app y la carga con Newman, o todo con Newman en un solo comando. El paso a paso está en [docs/demo.md](docs/demo.md).
 
 ## Integrantes
 

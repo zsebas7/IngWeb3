@@ -645,3 +645,17 @@ Carpeta **5 · Configuración de la alarma**: consulta con el operador, cambio c
 - **La impresión sale siempre en claro:** el bloque oscuro está dentro de `@media screen`, así que la conciliación impresa o en PDF no gasta tinta ni cambia según el tema de quien imprime.
 - **Tablas como tarjetas en el celular (menos de 600 px):** el monitor y las alarmas usan la clase global `tabla-tarjetas`. Se oculta el encabezado, cada fila pasa a ser una tarjeta de dos columnas y cada dato muestra su título, que sale del atributo `data-etiqueta` de la celda. Es solo CSS: la tabla, el paginador y el click en la fila siguen iguales. En el celular no se puede ordenar tocando el encabezado (queda oculto); los filtros sí están.
 - **Header en el celular:** con el botón nuevo no entraba todo, así que el indicador de conexión muestra solo el punto verde o gris; el texto sigue en el tooltip y para el lector de pantalla.
+
+## Mejoras · Colección de Postman automática (Mirko Bubica)
+
+### Decisiones
+
+- **Login automático a nivel colección:** un script previo de la colección corre antes de cada request. Si falta alguno de los tres tokens, venció (se renuevan a las 7 h; duran 8) o es de otro servidor (`urlBase` distinta, por ejemplo la PC y la VM), loguea a los tres usuarios de prueba con `pm.sendRequest` y guarda los tokens en el entorno. Si un request responde 401, el próximo vuelve a loguear. Así cualquier request se manda con Send sin correr antes los login; la carpeta `0 · Login` queda para mostrarlo.
+- **Datos encadenados en `1 · Orden`, `2 · Consultas` y `3 · Alarmas`** (antes con la orden 1001 y la contraseña 12345 escritas a mano): la recepción arma un número de orden nuevo en cada envío (mes, día, hora, minuto y segundo; nunca da 409) y lo guarda en `numeroOrden`; el pesaje inicial guarda la contraseña y la tara; cada lectura suma 500 kg a la última aceptada (la masa no puede bajar); el pesaje final se calcula como tara + kilos cargados + 60. Variables propias, separadas de las de la demo.
+- **Demo partida entre la app y Newman:** `a · Preparar orden` se corre con Run desde la app (el Runner sin archivo de datos está en el plan gratuito) y Newman sigue con `b · Carga continua (Newman)` y `c · Cierre y conciliación`. El primer paso de `b`, **Buscar la orden preparada**, toma la más nueva en estado 2 sin lecturas; se saltea si la corrida ya tiene orden (comando único o `--env-var numeroOrdenDemo=<número>`). Sin orden, las lecturas y el cierre se saltean y la corrida falla enseguida con un test que lo explica.
+- Se corrigió el test de `3 · Alarmas → 1 Lectura con temperatura alta`, que leía `ultimaTemperatura` (la respuesta trae `temperatura`).
+
+### Impacto en otros tickets
+
+- **Final 10 (VM):** los tokens de la PC no sirven en la VM (otro `JWT_SECRET`); al cambiar `urlBase`, el script vuelve a loguear solo.
+- **Final 12:** el guion de `docs/demo.md` tiene las dos formas de correr la demo.
